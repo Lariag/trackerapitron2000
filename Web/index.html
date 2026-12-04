@@ -21,14 +21,15 @@
   <header id="toolbar">
     <button id="back" class="nav" title="Back (Alt+Left, the mouse's back button)">&#9664;<span class="nav-label"> Back</span></button>
     <button id="forward" class="nav" title="Forward (Alt+Right)"><span class="nav-label">Forward </span>&#9654;</button>
-    <span id="brand"><img id="brand-icon" src="favicon.svg" alt="">Trackertron2000</span>
+    <span id="brand"><img id="brand-icon" src="favicon.svg" alt=""><span id="brand-name">Trackertron2000</span></span>
     <span id="read-only-badge" class="badge" title="This key can only read" hidden>read only</span>
     <span class="grow"></span>
     <button id="new" class="primary" title="New item">+ New</button>
-    <!-- The project's occasional actions, always in this menu. -->
+    <!-- The project's occasional actions, always in this menu (+ New too, when it does not fit on the toolbar). -->
     <div id="more-menu" class="menu-anchor">
       <button id="more-button" title="More: export, download the database, the report">&#8943;</button>
       <div id="more-popup" class="menu" hidden>
+        <button id="new-entry" class="primary" hidden>+ New</button>
         <button id="export" title="Every item as markdown files, downloaded as a zip">Export</button>
         <button id="download-db" title="The project's database file (tracker.db), downloaded">Download DB</button>
         <button id="report" title="The statistics: totals, completion times, questions, top lists">Report</button>
@@ -54,7 +55,8 @@
   <main id="split">
     <!-- The list: search, chips, filters and the table. -->
     <section id="list-pane" class="pane">
-      <!-- The filters in labelled groups; a group wraps whole, never split. -->
+      <!-- The filters in labelled groups; a group wraps whole, never split. In a narrow window only the search, the
+           Filters button (which shows the rest), the filters on as chips that take them off, and the count. -->
       <div id="filters">
         <div class="filter-row">
           <div class="with-button search-box">
@@ -62,6 +64,7 @@
                    title="Every word must appear in the title, subject, body or notes, in any order. #12 always lists item 12.">
             <button id="search-clear" class="inside clear" title="Clear the search" hidden>&#10005;</button>
           </div>
+          <button id="filters-toggle" title="Show or hide the filters">Filters</button>
           <label class="group"><span class="group-label">SUBJECT</span><select id="subject-filter"></select></label>
           <span class="grow"></span>
           <div class="group"><span class="group-label">ORDER</span>
@@ -72,6 +75,7 @@
             <label class="check-inline" title="Children under their parent, indented, in a column's order too (the Next order always is)"><input id="tree" type="checkbox" checked> Tree</label>
           </div>
         </div>
+        <div id="active-filters" class="filter-row"></div>
         <div class="filter-row">
           <div class="group" id="type-chips"><span class="group-label">TYPE</span></div>
           <div class="group" id="status-chips"><span class="group-label">STATUS</span></div>
@@ -81,7 +85,7 @@
             <button id="show-deleted" class="chip toggle" title="The deleted items instead">Deleted</button>
           </div>
           <span class="grow"></span>
-          <span class="group"><span id="list-count" class="muted"></span><button id="clear-filters" class="link" hidden>Clear filters</button></span>
+          <span class="group count-group"><span id="list-count" class="muted"></span><button id="clear-filters" class="link" hidden>Clear filters</button></span>
         </div>
       </div>
       <!-- The table scrolls inside #table-scroll; its sideways scrollbar is pushed below #table-box's edge and clipped. -->
@@ -152,7 +156,8 @@
       <div id="item-split">
         <div id="body-split">
           <div id="outline-box" class="column">
-            <div class="row"><span class="heading">SECTIONS</span><span class="grow"></span><button id="add-section" class="small" title="Add a subsection (saved with Save)">+</button></div>
+            <div class="row"><span class="heading off-phone">SECTIONS</span><button id="outline-toggle" class="plain fold on-phone"></button>
+              <span class="grow"></span><button id="add-section" class="small" title="Add a subsection (saved with Save)">+</button></div>
             <ul id="outline" class="list"></ul>
           </div>
           <div class="handle vertical" data-split="outline"></div>
@@ -163,13 +168,13 @@
           <div id="preview" class="rendered"></div>
           <div class="handle vertical" data-split="refs" hidden></div>
           <div id="refs-box" class="column" hidden>
-            <span class="heading">REFERENCES</span>
+            <span class="heading off-phone">REFERENCES</span><button id="refs-fold" class="plain fold on-phone"></button>
             <ul id="refs" class="list"></ul>
           </div>
         </div>
         <div class="handle horizontal" data-split="notes"></div>
         <div id="notes-box" class="column">
-          <div class="row"><span class="heading">NOTES</span><span class="grow"></span>
+          <div class="row"><span class="heading off-phone">NOTES</span><button id="notes-fold" class="plain fold on-phone"></button><span class="grow"></span>
             <label class="check-inline" title="Show the deleted notes too, to restore one"><input id="show-deleted-notes" type="checkbox"> deleted</label></div>
           <div id="notes" class="rendered"></div>
           <div id="note-row" class="row">

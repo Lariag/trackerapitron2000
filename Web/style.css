@@ -341,12 +341,12 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   .form, .form.wide { min-width: 0; }
   .dialog-split { flex-direction: column; }
   #history-lists { flex: 0 0 35%; }
-  #user-label, #brand { display: none; }
+  #user-label { display: none; }
 }
 #user-who { white-space: pre-line; }
 
 /* Read-only mode (a key with R): the writing controls are gone; reading, history, report, export and download stay. */
-body.read-only :is(#edit, #cancel, #save, #delete, #restore, #add-section, #new, #note-row, #editor-box, .note-actions) { display: none !important; }
+body.read-only :is(#edit, #cancel, #save, #delete, #restore, #add-section, #new, #new-entry, #note-row, #editor-box, .note-actions) { display: none !important; }
 .badge { font-size: 11px; color: var(--postponed); border: 1px solid var(--postponed); border-radius: 10px; padding: 1px 8px; }
 
 /* The light theme (picked in the user menu, or the browser's): the same colours for types and statuses, a light
@@ -419,10 +419,58 @@ button.inside#key-eye.shown { opacity: 1; }
 .diff-cut { color: var(--muted); }
 .check-inline.disabled { color: var(--muted); cursor: default; }
 
-/* A phone's toolbar: no name next to the icon (this comes after #brand's own rule), no extra room around + New and
-   the user's button. */
+/* A narrow window's toolbar: no extra room around + New and the user's button. A phone's: the icon without the name. */
 @media (max-width: 800px) {
-  #brand { display: none; }
   #new { margin-right: 0; }
   #user-menu { margin-left: 0; }
+}
+@media (max-width: 800px) and (hover: none) and (pointer: coarse) {
+  #brand-name { display: none; }
+}
+
+/* --- A narrow window (a phone, or a desktop window made small) --- */
+#filters-toggle, #active-filters { display: none; }
+button.active-chip { border-width: 1px; }
+@media (max-width: 800px) {
+  /* The filters: the search, the Filters button and the count; the rest while open; the filters on, as chips that take
+     them off, while closed. */
+  #filters-toggle { display: inline-block; }
+  #filters:not(.expanded) .group:not(.count-group) { display: none; }
+  #filters:not(.expanded) #active-filters:not(:empty) { display: flex; }
+  .search-box { max-width: none; }
+  /* Editing: the header, with Cancel and Save, pinned at the top; the fields one per line. */
+  #view-pane.editing #item-head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-bottom: 6px; }
+  #view-pane.editing #item-fields { display: flex; flex-direction: column; align-items: flex-start; }
+  #view-pane.editing #item-fields .field { width: 100%; }
+  #view-pane.editing #item-fields .field input { flex: 1; }
+  #view-pane.editing #item-fields .field .heading { min-width: 64px; }
+}
+
+/* --- A phone (a narrow touch screen) --- */
+.on-phone { display: none; }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@media (max-width: 800px) and (hover: none) and (pointer: coarse) {
+  .on-phone { display: inline-block; }
+  .off-phone { display: none; }
+  /* The item: its header pinned while it scrolls, the fields in short rows; then the sections (a list to open), the
+     references, the body and the notes, the references and the notes folding too. */
+  #item-head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-bottom: 6px; }
+  #item-fields { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; }
+  #item-fields > * { justify-self: start; }
+  #item-fields > :is(#type-choice, #status-anchor, #dates-anchor) { grid-column: 1 / -1; }
+  #item-fields > .grow { display: none; }
+  #body-split { display: flex; flex-direction: column; }
+  #body-split > * { flex: none !important; }  /* over the shares dragged on a desktop */
+  #outline-box { order: 1; }
+  #refs-box { order: 2; }
+  #editor-box, #preview { order: 3; }
+  #outline-box:not(.open) #outline, #refs-box:not(.open) #refs, #notes-box:not(.open) #notes { display: none; }
+  button.fold { font-size: 14px; font-weight: 600; color: var(--text); padding: 6px 0; text-decoration: none; text-align: left;
+                align-self: flex-start; }
+  /* The menus and the small dialogs as sheets from the bottom of the screen, within the thumb's reach. */
+  .menu { position: fixed; left: 0; right: 0; top: auto; bottom: 0; min-width: 0; max-height: calc(70dvh / var(--zoom, 1));
+          overflow-y: auto; border-radius: 14px 14px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+          z-index: 50; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35); animation: sheet-up 0.18s ease-out; }
+  dialog:not(.big), #add-dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 14px 14px 0 0;
+                                  animation: sheet-up 0.18s ease-out; }
 }

@@ -7,4 +7,4 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/server.env"
 git -C "$here/../.." pull --ff-only
 git -C "$CLI_DIR" pull --ff-only
-exec "$here/install.sh"
+exec sh "$here/install.sh"  # by sh: it works whatever the file's mode on the server

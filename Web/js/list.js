@@ -147,6 +147,15 @@ export class ItemList {
     }
     $("show-deleted").addEventListener("click", () => { $("show-deleted").classList.toggle("checked"); this.refresh(); });
     $("clear-filters").addEventListener("click", () => this.clearFilters());
+    // A narrow window: the Filters button shows or hides the filters; the ones on show as chips that take them off.
+    $("filters-toggle").addEventListener("click", () => {
+      $("filters").classList.toggle("expanded");
+      this.showActiveFilters();
+    });
+    $("active-filters").addEventListener("click", event => {
+      const index = event.target.closest("button")?.dataset.index;
+      if (index !== undefined) this.activeFilters()[Number(index)]?.off();
+    });
     this.body.addEventListener("click", event => {
       const tr = event.target.closest("tr");
       if (tr) this.choose(Number(tr.dataset.id));
@@ -166,6 +175,37 @@ export class ItemList {
     });
     $(group).append(chip);
     return chip;
+  }
+
+  // The filters on, each as {label, off()}: the search, the subject, each type and status, and the Show toggles.
+  activeFilters() {
+    const out = [];
+    const search = $("search").value.trim();
+    // (The search box is not focused, as its own cross does: on a phone that would open the keyboard.)
+    if (search) out.push({ label: `“${search}”`, off: () => { $("search").value = ""; $("search-clear").hidden = true; this.runSearch(); } });
+    const subject = $("subject-filter");
+    if (subject.value) out.push({ label: subject.value, off: () => { subject.value = ""; this.applyFilters(); } });
+    for (const chip of [...this.typeChips.values(), ...this.statusChips.values()]) {
+      if (chip.classList.contains("checked")) out.push({ label: chip.textContent, name: chip.textContent, off: () => chip.click() });
+    }
+    for (const [id, label] of [["only-questions", "questions"], ["show-closed", "closed"], ["show-deleted", "deleted"]]) {
+      if (this.checked(id)) out.push({ label, off: () => $(id).click() });
+    }
+    return out;
+  }
+
+  // The Filters button's count, and the chips of the filters on (shown while the filters are hidden, in a narrow window).
+  showActiveFilters() {
+    const active = this.activeFilters(), expanded = $("filters").classList.contains("expanded");
+    $("filters-toggle").textContent = `Filters${active.length ? ` (${active.length})` : ""} ${expanded ? "▴" : "▾"}`;
+    $("filters-toggle").classList.toggle("checked", expanded);
+    $("active-filters").replaceChildren(...active.map((filter, index) => {
+      const chip = Object.assign(document.createElement("button"), { className: "chip active-chip", textContent: `${filter.label} ✕`,
+        title: "Take this filter off" });
+      chip.dataset.index = index;
+      if (filter.name) chip.style.borderColor = `var(--${filter.name})`;
+      return chip;
+    }));
   }
 
   checked = id => $(id).classList.contains("checked");
@@ -218,6 +258,7 @@ export class ItemList {
     $("list-count").textContent = `${rows.length} item${rows.length === 1 ? "" : "s"}`;
     $("clear-filters").hidden = !($("search").value.trim() || types.size || statuses.size || subject || onlyQuestions
       || this.checked("show-closed") || this.showDeleted);
+    this.showActiveFilters();
     for (const th of document.querySelectorAll("#items th[data-sort]")) {
       const sorted = !this.nextOrder && this.sort?.column === th.dataset.sort;
       th.classList.toggle("sorted", sorted);

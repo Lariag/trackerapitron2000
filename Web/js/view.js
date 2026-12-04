@@ -7,6 +7,7 @@
 import { CLOSED, CliError, STATUSES, TYPES, rankable, session, tracker } from "./api.js";
 import { paintChosen } from "./colours.js";
 import { addSection, ask, childrenList, history, showTemplate, warn } from "./dialogs.js";
+import { fitActions, isNarrow, isPhone } from "./layout.js";
 import { escape, linkedMarkdown, render, show } from "./markdown.js";
 import { insertSection, loadTypeSections, parseSections, sectionProblem, template } from "./sections.js";
 
@@ -33,6 +34,8 @@ const NOT_FOR_SPECS = ["postponed"];
 const FIELDS = ["title", "type", "status", "subject", "rank", "parent", "body"];
 
 const REFS_KEY = "tracker.refsVisible";
+// Whether a phone's notes block is open (it is, until closed).
+const NOTES_KEY = "tracker.notesOpen";
 // The header's occasional actions, in their order: each one's button on the header and its entry in the item's menu.
 const HEADER_ACTIONS = [["refs-inline", "refs-entry"], ["history-inline", "history"], ["reload-inline", "reload"]];
 // Where a pending edit waits in this browser: one per project and item.
@@ -134,8 +137,20 @@ export class ItemView {
     $("add-section").addEventListener("click", () => this.addSection());
     $("outline").addEventListener("click", event => {
       const li = event.target.closest("li");
-      if (li) this.jumpToSection(this.sections[Number(li.dataset.index)]);
+      if (!li) return;
+      this.jumpToSection(this.sections[Number(li.dataset.index)]);
+      if (isPhone()) this.fold("outline-box", false);  // a phone's jump list closes once used
     });
+    // A phone's item: the sections a list to open, the references and the notes blocks that fold.
+    $("outline-toggle").addEventListener("click", () => this.fold("outline-box"));
+    $("refs-fold").addEventListener("click", () => {
+      $("refs-toggle").checked = !$("refs-toggle").checked;
+      this.toggleRefs();
+    });
+    $("notes-fold").addEventListener("click", () => {
+      localStorage.setItem(NOTES_KEY, String(this.fold("notes-box")));
+    });
+    $("notes-box").classList.toggle("open", localStorage.getItem(NOTES_KEY) !== "false");
     $("refs").addEventListener("click", event => {
       const id = event.target.closest("li")?.dataset.id;
       if (id) location.hash = id;
@@ -201,6 +216,7 @@ export class ItemView {
     $("type-pill").textContent = item.type;
     $("type-pill").className = `pill type-${item.type}`;
     $("type-pill").hidden = editing;
+    $("view-pane").classList.toggle("editing", editing);
     $("type-choice").hidden = !editing;
     for (const button of $("type-choice").children) paintChosen(button, button.dataset.type, button.dataset.type === value.type);
     $("title").value = value.title;
@@ -261,23 +277,16 @@ export class ItemView {
   // the whole title, the last ones going into the item's menu first; all in the menu while editing, and on a phone.
   // The menu's button shows only when the menu has something (Delete, for a writer, always).
   fitHeader() {
-    const actions = HEADER_ACTIONS.map(([inline, entry]) => [$(inline), $(entry)]);
-    const onHeader = Boolean(this.item) && !this.editing && !matchMedia("(max-width: 800px)").matches;
-    for (const [inline, entry] of actions) {
-      inline.hidden = !onHeader;
-      entry.hidden = onHeader;
-    }
-    if (onHeader) {
+    const title = $("title");
+    fitActions($("item-head"), HEADER_ACTIONS.map(([inline, entry]) => [$(inline), $(entry)]), {
+      inRow: Boolean(this.item) && !this.editing && !isNarrow(),
       // The title at its whole width for the measure: whatever then overflows the header goes into the menu.
-      const head = $("item-head"), title = $("title");
-      title.style.flex = "none";
-      title.style.width = `${this.titleWidth()}px`;
-      for (let i = actions.length - 1; i >= 0 && head.scrollWidth > head.clientWidth; i--) {
-        actions[i][0].hidden = true;
-        actions[i][1].hidden = false;
-      }
-      title.style.flex = title.style.width = "";
-    }
+      prepare: () => {
+        title.style.flex = "none";
+        title.style.width = `${this.titleWidth()}px`;
+        return () => { title.style.flex = title.style.width = ""; };
+      },
+    });
     $("item-more").hidden = ![...$("item-menu").children].some(entry => !entry.hidden && getComputedStyle(entry).display !== "none");
   }
 
@@ -307,6 +316,22 @@ export class ItemView {
       li.dataset.index = index;
       return li;
     }));
+    this.showFolds();
+  }
+
+  // Open or close a folding block of a phone's item (`open`: the state wanted, else the other one); its new state.
+  fold(id, open = !$(id).classList.contains("open")) {
+    $(id).classList.toggle("open", open);
+    this.showFolds();
+    return open;
+  }
+
+  // The folding headings of a phone's item: each with its count and whether it is open.
+  showFolds() {
+    const arrow = id => ($(id).classList.contains("open") ? "▴" : "▾");
+    $("outline-toggle").textContent = `Sections (${this.sections.length}) ${arrow("outline-box")}`;
+    $("refs-fold").textContent = `References${this.refsCount === null || this.refsCount === undefined ? "" : ` (${this.refsCount})`} ${arrow("refs-box")}`;
+    $("notes-fold").textContent = `Notes (${this.item?.notes.filter(note => !note.deleted).length ?? 0}) ${arrow("notes-box")}`;
   }
 
   // While editing, whether the body follows its type's sections (the CLI refuses it otherwise).
@@ -599,11 +624,15 @@ export class ItemView {
 
   // --- references ---
 
+  // The references: a pane beside the body while shown; on a phone, a block that is always there (below the sections)
+  // and folds, the same switch saying whether it is open.
   applyRefs() {
     const visible = $("refs-toggle").checked;
     $("refs-inline").classList.toggle("checked", visible);
-    $("refs-box").hidden = !visible;
+    $("refs-box").hidden = !visible && !isPhone();
+    $("refs-box").classList.toggle("open", visible);
     document.querySelector('[data-split="refs"]').hidden = !visible;
+    this.showFolds();
   }
 
   // Show or hide the references pane, remembered in this browser; read only while it shows.
@@ -619,7 +648,8 @@ export class ItemView {
     // Only the latest refresh fills the pane, all at once: two at the same time (a toggle and a reload) never mix.
     const token = this.refsToken = (this.refsToken ?? 0) + 1;
     let refs = null;
-    if (this.item && $("refs-toggle").checked) {
+    // A phone reads them even folded, for the count on its heading.
+    if (this.item && ($("refs-toggle").checked || isPhone())) {
       try {
         refs = await tracker.refs(this.item.item_id);
       } catch (error) {
@@ -628,6 +658,8 @@ export class ItemView {
       }
     }
     if (token !== this.refsToken) return;
+    this.refsCount = refs ? refs.mentions.length + refs.missing.length + refs.mentioned_by.length : null;
+    this.showFolds();
     if (!refs) return $("refs").replaceChildren();
     const lines = [];
     const add = (text, id = null, className = id === null ? "label" : "") => {
@@ -652,6 +684,7 @@ export class ItemView {
   // (a deleted one, shown greyed when asked, Restore). The note being edited shows its text in a box.
   renderNotes() {
     const notes = this.item?.notes ?? [];
+    this.showFolds();
     if (!notes.length) {
       $("notes").innerHTML = "<p><em>No notes yet.</em></p>";
       return;

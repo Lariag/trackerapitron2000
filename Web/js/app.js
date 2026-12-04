@@ -4,6 +4,7 @@
 import { CliError, LoginNeeded, rankable, session, tracker, whoAmI } from "./api.js";
 import { gravatarUrl } from "./gravatar.js";
 import { login, quickAdd, report, warn } from "./dialogs.js";
+import { fitActions } from "./layout.js";
 import { ItemList } from "./list.js";
 import { ItemView } from "./view.js";
 
@@ -189,6 +190,10 @@ document.addEventListener("keydown", event => {
 $("back").addEventListener("click", () => history.back());
 $("forward").addEventListener("click", () => history.forward());
 $("new").addEventListener("click", newItem);
+$("new-entry").addEventListener("click", newItem);
+// + New on the toolbar while it fits, else in the More menu (a narrow window).
+const fitToolbar = () => fitActions($("toolbar"), [[$("new"), $("new-entry")]]);
+new ResizeObserver(fitToolbar).observe($("toolbar"));
 $("export").addEventListener("click", exportAll);
 $("download-db").addEventListener("click", async () => {
   status("Downloading the database...", 60000);
@@ -264,6 +269,7 @@ async function applyAccess() {
   $("read-only-badge").hidden = session.canWrite;
   // The whole project goes out only to a key that writes (the server refuses the rest), whatever this browser's switch.
   $("export").hidden = $("download-db").hidden = !session.keyCanWrite;
+  fitToolbar();
   if (!session.canWrite) view.endEdit();
   await view.fill();
 }
@@ -360,6 +366,7 @@ async function start(message = "") {
   if (!ready) await login(check, message);
   $("user-label").textContent = session.user;
   showAvatar();
+  fitToolbar();
   await applyAccess();
   showProjectIcon();
   document.title = `${APP_NAME} — ${session.user} · ${session.project}`;
