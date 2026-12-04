@@ -30,8 +30,8 @@ A project whose tracker folder already works locally (`Tracker\track.bat`, `Trac
      `tracker.json` into the server's `DATA_DIR/projects/<PROJECT>/` (commit the local database first, to keep that
      point in git);
    - a new one: nothing to copy; the first command through the client is `init --language en|es` (step 5).
-3. **The keys**: in the server's `DATA_DIR/keys.txt`, one line per person and per agent model on that project,
-   each with its own key (see "Keys and projects"):
+3. **The keys**: in the server's `DATA_DIR/keys.txt`, one line per name on that project (a key may be shared by
+   several names; see "Keys and projects"):
    ```
    KEY_FOR_LARA   PROJECT  Lara
    KEY_FOR_CLAUDE PROJECT  Claude Opus 5.5
@@ -96,11 +96,13 @@ KEY PROJECT NAME
 The key and the project have no spaces (a project is letters, digits, `-` and `_`); the name is the rest of the
 line and may have spaces (`Claude Opus 5.5`). A request runs only when its key, its project and the `--user` of its
 command match one line (names ignoring case; the tracker records the name as the line spells it). The same name
-can have several lines, one per project, each with its own key. A key used on an earlier line, or a malformed line,
-is skipped and logged (never the key). The file is read again whenever it changes: a changed key applies to the
+can have several lines, one per project, each with its own key. A key can also be shared by several names of the
+same project, if you choose: whoever holds it can then write as any of them. A key already used for another project,
+or a malformed line, is skipped and logged (never the key). A line whose first character (spaces aside) is `#` is a comment: only whole
+lines, so a key must not start with `#`. The file is read again whenever it changes: a changed key applies to the
 next request, no restart needed.
 
-A key for a new project: one line per user (and per agent model) with the project's name. The project does not
+A key for a new project: one line per user with the project's name. The project does not
 exist until someone runs `init --language en|es` on it through the client; any other command is refused until then.
 
 ## What the server refuses or ignores

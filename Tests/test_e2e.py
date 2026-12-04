@@ -15,7 +15,7 @@ Index:
 - write parity: one sequence of writes (files, stdin, two files in one command, questions, ranks, close, delete),
   remote and local, the same outputs; then the downloaded database's dump equals the local one, dates aside
 - authentication: no key, a wrong key, another user's, another project's, a duplicated key's second line, a
-  malformed line; names ignoring case and stored as the keys file spells them; a key changed in the file applies
+  malformed line, a commented line; a key shared by two names of one project, refused to a third; names ignoring case and stored as the keys file spells them; a key changed in the file applies
   at once
 - refusals: raw export, server paths in file arguments, an out-of-range file, no user, two users, a shortened
   option, `--dir` ignored; init: an existing project, a registered new one (created, in its language), an
@@ -54,9 +54,12 @@ TRACKER_HOME = os.path.join(os.path.dirname(REPO), "trackertron2000")
 KEYS = {("Physics", "Lara"): "lara-super-important-project", ("Physics", "Claude Opus 5.5"): "claude-physics-1",
         ("Writes", "Lara"): "lara-writes-1", ("Small", "Lara"): "lara-small-1",
         ("Fresh", "Lara"): "lara-fresh-1", ("Physics", "Someone"): "duplicated-key"}
-KEYS_TEXT = "\n".join(f"{key} {project} {name}" for (project, name), key in KEYS.items()) + (
-    "\nduplicated-key Small Other\n"  # a key already used above: this line is skipped
+KEYS_TEXT = "# the test keys\n   # an indented comment: ignored too\n" + "\n".join(
+    f"{key} {project} {name}" for (project, name), key in KEYS.items()) + (
+    "\nduplicated-key Small Other\n"  # a key already used for another project: this line is skipped
+    "claude-physics-1 Physics Claude Fable 5.2\n"  # a key shared by two names of one project
     "only-two Small\n"                # a malformed line: skipped
+    "#comment-key Small Lara\n"       # a comment, even shaped like a line: never a key
     "\n")
 DATE = re.compile(r"\d{4}-\d\d-\d\d( \d\d:\d\d)?")
 
@@ -296,6 +299,11 @@ class RemoteTrackerTest(unittest.TestCase):
                              (ask(project="Small"), KEYS["Physics", "Lara"]), (ask("Other", "Small"), "duplicated-key"),
                              (ask("Small", "only-two"), "only-two"), (ask(project="Nope"), KEYS["Physics", "Lara"])]:
             self.assertEqual(self.raw(payload, key), (401, not_allowed), payload)
+        self.assertEqual(self.raw(ask(project="Small"), "comment-key")[0], 401)  # a comment line opens nothing
+        # A shared key opens its project for each of its names, and for no other name.
+        for user in ("Claude Opus 5.5", "Claude Fable 5.2"):
+            self.assertEqual(self.raw(ask(user), KEYS["Physics", "Claude Opus 5.5"])[0], 200, user)
+        self.assertEqual(self.raw(ask("Lara"), KEYS["Physics", "Claude Opus 5.5"])[0], 401)
         status, reply = self.raw(ask("Someone"), "duplicated-key")  # its first line stands
         self.assertEqual((status, reply["exit_code"]), (200, 0), reply)
         # A name in another case is the same user, and the tracker records it as the keys file spells it.

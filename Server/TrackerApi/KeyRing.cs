@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace TrackerApi;
 
 /// <summary>The keys file, written by hand: one line per <c>key project name</c> (the key and the project have no
-/// spaces; the name is the rest of the line). A request is let in only when its key, project and user match one
-/// line. Read once and read again whenever the file's modification time or size changes, so an edit (a key
+/// spaces; the name is the rest of the line; a line starting with <c>#</c> is a comment). A request is let in only when its key, project and user match one
+/// line. A key may be shared by several names, always of one project: a key never opens two projects. Read once and read again whenever the file's modification time or size changes, so an edit (a key
 /// changed, a line added) applies to the next request without a restart. Keys are unique, so a key and a user name
 /// one project: a request may leave the project out.</summary>
 public sealed partial class KeyRing(string path, ILogger<KeyRing> logger)
@@ -63,11 +63,13 @@ public sealed partial class KeyRing(string path, ILogger<KeyRing> logger)
     private List<Entry> Parse(string[] lines)
     {
         var entries = new List<Entry>();
-        var keys = new HashSet<string>(StringComparer.Ordinal);
+        // The project of each key: a key may be shared by several names, always of one project.
+        var keys = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].Trim();
-            if (line.Length == 0)
+            // Blank lines and comments (a line starting with #) are ignored; only whole lines, as a name may hold a #.
+            if (line.Length == 0 || line.StartsWith('#'))
                 continue;
             var fields = line.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (fields.Length < 3 || !ProjectName().IsMatch(fields[1]))
@@ -75,11 +77,12 @@ public sealed partial class KeyRing(string path, ILogger<KeyRing> logger)
                 logger.LogWarning("keys file line {Line} skipped: expected 'key project name'", i + 1);
                 continue;
             }
-            if (!keys.Add(fields[0]))
+            if (keys.TryGetValue(fields[0], out var project) && project != fields[1])
             {
-                logger.LogWarning("keys file line {Line} skipped: its key is already on an earlier line", i + 1);
+                logger.LogWarning("keys file line {Line} skipped: its key is already used for another project", i + 1);
                 continue;
             }
+            keys[fields[0]] = fields[1];
             entries.Add(new Entry(Encoding.UTF8.GetBytes(fields[0]), fields[1], fields[2]));
         }
         return entries;
