@@ -99,42 +99,66 @@
 
     <div class="handle vertical" data-split="main"></div>
 
-    <!-- The item: header, fields, family, body (outline | editor or preview | references), notes. -->
-    <section id="view-pane" class="pane disabled">
-      <div class="row">
-        <button id="to-list" class="phone-only" title="Back to the list">&#9664; List</button>
-        <span id="item-id" class="muted mono big"></span>
+    <!-- The item: header (id, type, title, Edit or Cancel/Save, the item's menu, close), a banner when it is deleted or
+         closed, the fields line, the body (outline | rendered or editor | references), the notes. Hidden with no item. -->
+    <section id="view-pane" class="pane">
+      <div id="item-head" class="row">
+        <span id="item-id" class="muted mono big-text"></span>
+        <span id="type-pill" class="pill"></span>
         <input id="title" class="title" placeholder="Title" readonly>
-        <button id="edit-toggle" class="toggle" title="Switch between viewing the item (rendered) and editing it">Edit<span class="key">  Ctrl+E</span></button>
-        <button id="done" class="primary" title="Close as done (Ctrl+Shift+D)">Done</button>
-        <button id="drop" title="Close as dropped">Drop</button>
-        <button id="restore" hidden>Restore</button>
-        <button id="delete" class="danger" title="Logical delete: hidden, history kept">Delete</button>
-        <button id="history">History</button>
-        <button id="reload" title="Reload this item (Ctrl+R)">Reload</button>
-        <button id="refs-toggle" class="toggle" title="Show what this item mentions and what mentions it">References</button>
+        <span id="unsaved" class="unsaved" hidden title="Changes not saved yet">&#9679; unsaved</span>
+        <button id="edit" title="Edit the item: nothing is written until Save">Edit</button>
+        <button id="cancel" hidden title="Stop editing (asks first when something changed)">Cancel</button>
+        <button id="save" class="primary" hidden title="Write the changes">Save</button>
+        <!-- References, History and Reload: on the header while viewing, as many as fit beside the whole title; the rest,
+             and all of them while editing, in the item's menu (where Delete always is). -->
+        <button id="refs-inline" class="toggle" title="Show what this item mentions and what mentions it">References</button>
+        <button id="history-inline" title="Every version of this item">History</button>
+        <button id="reload-inline" title="Reload this item (Ctrl+R)">Reload</button>
+        <div id="item-menu-anchor" class="menu-anchor">
+          <button id="item-more" title="More actions">&#8943;</button>
+          <div id="item-menu" class="menu" hidden>
+            <label id="refs-entry" class="menu-row check"><input id="refs-toggle" type="checkbox"> References</label>
+            <button id="history">History</button>
+            <button id="reload" title="Reload this item (Ctrl+R)">Reload</button>
+            <button id="delete" class="danger" title="Logical delete: hidden, history kept">Delete…</button>
+          </div>
+        </div>
+        <button id="close-item" class="close-x" title="Close the item">&#10005;</button>
       </div>
-      <div class="row fields">
-        <label class="heading" for="type">TYPE</label><select id="type"></select>
-        <label class="heading" for="status">STATUS</label><select id="status"></select>
-        <label class="heading" for="subject">SUBJECT</label><input id="subject" class="short" placeholder="subject">
-        <label class="heading" for="rank">RANK</label><input id="rank" type="number" min="0" max="999" class="tiny" title="Position in the next order; 0 = backlog">
-        <label class="heading" for="parent">PARENT</label><input id="parent" type="number" min="0" class="tiny" title="The parent item's id; 0 = none"><span id="parent-link"></span>
+      <div id="banner" class="banner" hidden><span id="banner-text"></span><button id="restore" class="small" hidden>Restore</button></div>
+      <div id="item-fields" class="row fields">
+        <div id="type-choice" class="segmented" role="group" aria-label="Type" hidden></div>
+        <div id="status-anchor" class="menu-anchor">
+          <button id="status-button" class="status-pill" title="The status: pick another one (saved with Save)"><span class="dot"></span><span id="status-name"></span> &#9662;</button>
+          <div id="status-menu" class="menu status-menu" hidden></div>
+        </div>
+        <span class="field"><span class="heading">SUBJECT</span><span id="subject-text"></span><input id="subject" class="short" list="subject-list" placeholder="subject" hidden></span>
+        <datalist id="subject-list"></datalist>
+        <span class="field"><span class="heading">RANK</span><span id="rank-text"></span><input id="rank" type="number" min="0" max="999" class="tiny" title="Position in the next order; 0 = backlog" hidden></span>
+        <span class="field"><span class="heading">PARENT</span><span id="parent-text"></span><input id="parent" type="number" min="0" class="tiny" title="The parent item's id; 0 = none" hidden><span id="parent-preview" class="muted" hidden></span></span>
+        <button id="children" class="small" title="The items under this one"></button>
         <span class="grow"></span>
-        <span id="dates" class="muted"></span>
+        <!-- The last change; the creation too in its tooltip, and both in a popup when clicked, one under the other. -->
+        <span id="dates-anchor" class="menu-anchor">
+          <button id="dates" class="plain"></button>
+          <div id="dates-popup" class="menu dates-popup mono" hidden></div>
+        </span>
       </div>
-      <div id="family" class="muted" hidden></div>
+      <div id="final-note-row" class="row" hidden>
+        <textarea id="final-note" placeholder="Final note (optional): written with Save, after the status"></textarea>
+      </div>
 
       <div id="item-split">
         <div id="body-split">
           <div id="outline-box" class="column">
-            <div class="row"><span class="heading">SECTIONS</span><span class="grow"></span><button id="add-section" class="small" title="Add a subsection">+</button></div>
+            <div class="row"><span class="heading">SECTIONS</span><span class="grow"></span><button id="add-section" class="small" title="Add a subsection (saved with Save)">+</button></div>
             <ul id="outline" class="list"></ul>
           </div>
           <div class="handle vertical" data-split="outline"></div>
           <div id="editor-box" class="column" hidden>
-            <div class="row"><span class="heading">BODY</span><span id="dirty" class="muted" hidden>unsaved</span><span class="grow"></span><button id="save" class="primary" disabled>Save<span class="key">  Ctrl+S</span></button></div>
             <textarea id="editor" class="mono" spellcheck="false"></textarea>
+            <div id="editor-warning" class="warning" hidden></div>
           </div>
           <div id="preview" class="rendered"></div>
           <div class="handle vertical" data-split="refs" hidden></div>
@@ -145,9 +169,10 @@
         </div>
         <div class="handle horizontal" data-split="notes"></div>
         <div id="notes-box" class="column">
-          <span class="heading">NOTES</span>
+          <div class="row"><span class="heading">NOTES</span><span class="grow"></span>
+            <label class="check-inline" title="Show the deleted notes too, to restore one"><input id="show-deleted-notes" type="checkbox"> deleted</label></div>
           <div id="notes" class="rendered"></div>
-          <div id="note-row" class="row" hidden>
+          <div id="note-row" class="row">
             <textarea id="note-input" placeholder="Add a note...  Ctrl+Enter"></textarea>
             <button id="add-note">Add note</button>
           </div>
@@ -219,6 +244,22 @@
   <dialog id="report-dialog" class="big">
     <div class="dialog-head"><h2>Report</h2><span class="grow"></span><button id="report-download" title="The report as a markdown file">Download</button><button data-close>Close</button></div>
     <pre id="report-text" class="mono"></pre>
+  </dialog>
+
+  <!-- An item's children, in the next order: a big list, each one opening its item. -->
+  <dialog id="children-dialog" class="big">
+    <div class="dialog-head"><h2 id="children-title"></h2><span class="grow"></span><button data-close>Close</button></div>
+    <div id="children-box"><table id="children-table"><thead><tr><th class="num">rank</th><th class="num">#</th><th>type</th><th>status</th><th>title</th></tr></thead><tbody></tbody></table></div>
+  </dialog>
+
+  <!-- A type's sections, after the type of an item being edited changed: to copy into its body. -->
+  <dialog id="template-dialog">
+    <div class="form wide">
+      <h2 id="template-title"></h2>
+      <p id="template-note" class="muted"></p>
+      <textarea id="template-text" class="mono" readonly></textarea>
+      <div class="buttons"><button type="button" id="template-copy">Copy</button><button type="button" class="primary" data-close>Close</button></div>
+    </div>
   </dialog>
 
   <dialog id="ask-dialog">

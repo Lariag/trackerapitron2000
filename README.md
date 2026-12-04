@@ -96,7 +96,8 @@ KEY PERMISSION PROJECT NAME
 The key and the project have no spaces (a project is letters, digits, `-` and `_`); the permission is one letter,
 `W` (read and write) or `R` (read only), in either case; the name is the rest of the line and may have spaces
 (`Claude Opus 5.5`). A line without a `W` or `R` is skipped and logged. A read-only key runs every reading command
-(`export` and `download` too) and is refused every write; the web GUI then shows itself read-only. The server
+and is refused every write, and taking the whole project out (`download`, `export`); the web GUI then shows itself
+read-only, without Export and Download DB. The server
 enforces it: nothing changes in a project's tracker folder. A request runs only when its key, its project and the `--user` of its
 command match one line (names ignoring case; the tracker records the name as the line spells it). The same name
 can have several lines, one per project, each with its own key. A key can also be shared by several names of the

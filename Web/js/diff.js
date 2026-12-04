@@ -149,7 +149,9 @@ function fieldChanges(older, newer) {
 
 // The whole comparison of two versions (`older` before `newer`), as HTML. `trimLines` applies with `onlyChanges` only.
 export function renderDiff(older, newer, onlyChanges, trimLines = false) {
-  const head = `<div class="diff-head"><b>#${older.item_id}</b>: v${older.version} → v${newer.version}`
+  // A version by its number, or by its label (an edit not saved yet: "unsaved").
+  const name = version => escape(version.label ?? `v${version.version}`);
+  const head = `<div class="diff-head"><b>#${older.item_id}</b>: ${name(older)} → ${name(newer)}`
     + `<span class="muted">  ·  ${escape(older.changed)} → ${escape(newer.changed)}${newer.changed_by ? " by " + escape(newer.changed_by) : ""}</span></div>`;
   const fields = fieldChanges(older, newer);
   const all = rows(older.body, newer.body, onlyChanges && trimLines);

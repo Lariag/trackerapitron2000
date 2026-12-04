@@ -107,6 +107,9 @@ export async function saveFile(response, name) {
 // The tracker's commands, one method each, as the desktop GUI's Tracker class has them.
 export const tracker = {
   run: (...args) => post("/track", args),
+  // A command whose last argument is a text sent as its input (`--file -`): any text arrives whole, even one that
+  // starts with a dash.
+  runWithText: (text, ...args) => post("/track", [...args, "--file", "-"], { stdin: text }),
   query: async (...args) => JSON.parse(await post("/track", ["--json", ...args])),
 
   // --- reads ---
@@ -120,16 +123,17 @@ export const tracker = {
   async openQuestionIds() {
     return new Set((await tracker.query("questions")).map(row => row.item_id));
   },
-  // One item, with its texts' references expanded (`expanded_body`, each note's `expanded_text`).
-  show(itemId, { version = null, deleted = false } = {}) {
+  // One item, with its texts' references expanded (`expanded_body`, each note's `expanded_text`); `deletedNotes`: its
+  // deleted notes too, flagged.
+  show(itemId, { version = null, deleted = false, deletedNotes = false } = {}) {
     const args = ["show", itemId, "--expand"];
     if (version !== null) args.push("--version", version);
     if (deleted) args.push("--deleted");
+    if (deletedNotes) args.push("--deleted-notes");
     return tracker.query(...args);
   },
   history: itemId => tracker.query("history", itemId),
   refs: itemId => tracker.query("refs", itemId),
-  sections: itemId => tracker.query("sections", itemId),
   report: async () => JSON.parse(await tracker.run("report")),
 
   // --- writes ---
@@ -140,20 +144,16 @@ export const tracker = {
     if (rank) args.push("--rank", rank);
     return Number((await tracker.run(...args)).trim().replace(/^#/, ""));
   },
-  set: (itemId, fields) => tracker.run("set", itemId, ...Object.entries(fields).map(([k, v]) => `${k}=${v}`)),
-  note: (itemId, text) => tracker.run("note", itemId, text),
-  close: (itemId, note = null) => tracker.run("close", itemId, ...(note ? [note] : [])),
-  drop: (itemId, note = null) => tracker.run("drop", itemId, ...(note ? [note] : [])),
+  // Several fields in one version; `ifVersion`: refused (nothing written) unless the item is still at that version.
+  set: (itemId, fields, ifVersion = null) => tracker.run("set", itemId, ...Object.entries(fields).map(([k, v]) => `${k}=${v}`),
+    ...(ifVersion !== null ? ["--if-version", ifVersion] : [])),
+  note: (itemId, text) => tracker.runWithText(text, "note", itemId),
+  editNote: (noteId, text) => tracker.runWithText(text, "edit-note", noteId),
+  deleteNote: noteId => tracker.run("delete-note", noteId),
+  restoreNote: noteId => tracker.run("restore-note", noteId),
   delete: itemId => tracker.run("delete", itemId),
   restore: itemId => tracker.run("restore", itemId),
   rank: (itemId, position) => tracker.run("rank", itemId, position),
-  // Add a subsection at the end of the body, or at the end of section `after`.
-  addSection(itemId, { title, level, body = "", after = null }) {
-    const args = ["add-section", itemId, title, "--level", level];
-    if (body) args.push("--body", body);
-    if (after) args.push("--after", after);
-    return tracker.run(...args);
-  },
   // Every item as markdown files: the server's export, saved as a zip in the browser's downloads.
   async export() {
     const response = await post("/export", ["export"], { raw: true });

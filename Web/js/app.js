@@ -9,7 +9,7 @@ import { ItemView } from "./view.js";
 
 const $ = id => document.getElementById(id);
 
-const SHORTCUTS = "Ctrl+F search   Ctrl+S save body   Ctrl+Enter note   Ctrl+Shift+D done   Ctrl+E edit   "
+const SHORTCUTS = "Ctrl+F search   Ctrl+E edit / cancel   Ctrl+S save   Ctrl+Enter note   "
   + "Alt+Up/Down move rank   Alt+Left/Right back/forward   F5 refresh   Ctrl+R reload item";
 
 let statusTimer = null;
@@ -24,7 +24,8 @@ function status(message, ms = 6000) {
   statusTimer = setTimeout(() => { $("statusbar").textContent = restingStatus(); }, ms);
 }
 
-// On a phone the list and the item take turns on the screen: the item while one is open (`item-open`).
+// The item's pane shows only while an item is open (`item-open`): with none, the list takes the whole window (on a
+// phone, where they take turns, the list's screen).
 const showItemScreen = open => document.body.classList.toggle("item-open", open);
 
 const list = new ItemList({
@@ -35,14 +36,20 @@ const list = new ItemList({
   },
   onMove: (itemId, delta) => moveRank(itemId, delta),
 });
-const view = new ItemView({ onChanged: () => list.refresh(), onError: message => status(message) });
+const view = new ItemView({
+  onChanged: () => list.refresh(),
+  onError: message => status(message),
+  onClose: () => clearItem(),
+  lookup: id => list.allRows.find(row => row.item_id === id) ?? null,
+  subjects: () => list.subjects,
+});
 
 // The item the address names; null when none.
 const addressId = () => (/^#\d+$/.test(location.hash) ? Number(location.hash.slice(1)) : null);
 const shownId = () => view.item?.item_id ?? null;
 
-// The address changed (a row picked, a link, back or forward): show its item. Leaving an unsaved body asks first;
-// cancelling puts the address back on the item still shown.
+// The address changed (a row picked, a link, back or forward): show its item. Leaving one with unsaved changes asks
+// first; staying puts the address back on the item still shown.
 async function followAddress() {
   const itemId = addressId();
   if (itemId === null || itemId === shownId()) return;
@@ -52,15 +59,16 @@ async function followAddress() {
     return;
   }
   list.select(itemId);
-  showItemScreen(true);
+  showItemScreen(Boolean(view.item));
   updateNavigation();
 }
 
-// The filters hid the item shown: the pane is cleared, as in the desktop GUI.
+// Close the item (its close button): the pane goes, the list takes the window. Unsaved changes are asked about first.
 async function clearItem() {
   if (await view.showItem(null)) {
     history.replaceState(null, "", location.pathname);
     showItemScreen(false);
+    list.select(null);
   }
 }
 
@@ -87,7 +95,7 @@ async function moveRank(itemId, delta) {
   }
   await list.refresh();
   list.select(itemId);
-  await view.reload();
+  await view.refresh();
 }
 
 async function newItem() {
@@ -120,29 +128,35 @@ async function exportAll() {
 
 // --- the panes' sizes: each handle drags the size of one box, remembered in this browser ---
 
+// Each box's size is a share of the box around it (its parent), so a window made smaller or bigger keeps the
+// proportions; kept between `min` and `max`, so the list never hides the item (nor the other boxes their neighbours).
 const SPLITS = {
-  main: { box: "list-pane", axis: "x", sign: 1 },
-  outline: { box: "outline-box", axis: "x", sign: 1 },
-  refs: { box: "refs-box", axis: "x", sign: -1 },
-  notes: { box: "notes-box", axis: "y", sign: -1 },
+  main: { box: "list-pane", axis: "x", sign: 1, min: 0.15, max: 0.85 },
+  outline: { box: "outline-box", axis: "x", sign: 1, min: 0.08, max: 0.6 },
+  refs: { box: "refs-box", axis: "x", sign: -1, min: 0.1, max: 0.6 },
+  notes: { box: "notes-box", axis: "y", sign: -1, min: 0.1, max: 0.85 },
 };
+const shareKey = name => `tracker.split.${name}.share`;
 
-function setSize(name, size) {
-  $(SPLITS[name].box).style.flex = `0 0 ${Math.max(60, size)}px`;
+function setShare(name, share) {
+  const split = SPLITS[name];
+  $(split.box).style.flex = `0 0 ${(Math.min(split.max, Math.max(split.min, share)) * 100).toFixed(2)}%`;
 }
 
 for (const handle of document.querySelectorAll(".handle")) {
   const name = handle.dataset.split, split = SPLITS[name];
-  const saved = localStorage.getItem(`tracker.split.${name}`);
-  if (saved) setSize(name, Number(saved));
+  localStorage.removeItem(`tracker.split.${name}`);  // the sizes in pixels kept before shares
+  const saved = Number(localStorage.getItem(shareKey(name)));
+  if (saved) setShare(name, saved);
   handle.addEventListener("pointerdown", down => {
     const box = $(split.box), start = split.axis === "x" ? down.clientX : down.clientY;
-    const from = split.axis === "x" ? box.getBoundingClientRect().width : box.getBoundingClientRect().height;
+    const measure = element => (split.axis === "x" ? element.getBoundingClientRect().width : element.getBoundingClientRect().height);
+    const from = measure(box), total = measure(box.parentElement);
     handle.setPointerCapture(down.pointerId);
     const move = event => {
-      const size = from + split.sign * ((split.axis === "x" ? event.clientX : event.clientY) - start);
-      setSize(name, size);
-      localStorage.setItem(`tracker.split.${name}`, String(Math.round(Math.max(60, size))));
+      const share = (from + split.sign * ((split.axis === "x" ? event.clientX : event.clientY) - start)) / total;
+      setShare(name, share);
+      localStorage.setItem(shareKey(name), String(Math.min(split.max, Math.max(split.min, share))));
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", () => handle.removeEventListener("pointermove", move), { once: true });
@@ -157,9 +171,8 @@ document.addEventListener("keydown", event => {
   const actions = {
     // In the search box already, Ctrl+F is the browser's own find (to look inside the item shown).
     "ctrl+f": () => list.focusSearch(),
-    "ctrl+s": () => session.canWrite && view.saveBody(),
-    "ctrl+e": () => view.item && view.toggleMode(),
-    "ctrl+shift+d": () => session.canWrite && view.close("done"),
+    "ctrl+s": () => view.editing && view.save(),
+    "ctrl+e": () => (view.editing ? view.cancelEdit() : view.startEdit()),
     "ctrl+r": () => view.reload(),
     "f5": () => list.refresh(),
   };
@@ -174,7 +187,6 @@ document.addEventListener("keydown", event => {
 // --- the window's buttons, the user menu ---
 
 $("back").addEventListener("click", () => history.back());
-$("to-list").addEventListener("click", () => showItemScreen(false));
 $("forward").addEventListener("click", () => history.forward());
 $("new").addEventListener("click", newItem);
 $("export").addEventListener("click", exportAll);
@@ -250,13 +262,13 @@ async function applyAccess() {
     + (session.email ? `\n${session.email}` : "");
   document.body.classList.toggle("read-only", !session.canWrite);
   $("read-only-badge").hidden = session.canWrite;
-  if (!session.canWrite && view.editing) {
-    view.editing = false;
-    await view.fill();
-  }
+  // The whole project goes out only to a key that writes (the server refuses the rest), whatever this browser's switch.
+  $("export").hidden = $("download-db").hidden = !session.keyCanWrite;
+  if (!session.canWrite) view.endEdit();
+  await view.fill();
 }
 $("read-only-toggle").addEventListener("change", async () => {
-  // Switching it on while an item's body is unsaved asks first; cancelling leaves it off.
+  // Switching it on while an item has unsaved changes asks first; staying leaves it off.
   if ($("read-only-toggle").checked && !await view.confirmLeave()) {
     $("read-only-toggle").checked = false;
     return;
@@ -281,7 +293,7 @@ async function showProjectIcon() {
   document.head.append(Object.assign(document.createElement("link"), { rel: "icon", type: "image/svg+xml", href: url }));
 }
 
-// Log out: this browser forgets the user and the key (an unsaved body is offered first).
+// Log out: this browser forgets the user and the key (unsaved changes are asked about first).
 $("logout").addEventListener("click", async () => {
   if (!await view.confirmLeave()) return;
   session.forget();
@@ -289,7 +301,7 @@ $("logout").addEventListener("click", async () => {
 });
 window.addEventListener("hashchange", followAddress);
 window.addEventListener("beforeunload", event => {
-  if (view.dirty) event.preventDefault();
+  if (view.hasUnsaved()) event.preventDefault();
 });
 // A key that stopped working (changed on the server): log in again. Anything else unexpected goes to the status bar.
 window.addEventListener("unhandledrejection", event => {

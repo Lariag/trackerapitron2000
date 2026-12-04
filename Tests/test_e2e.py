@@ -18,7 +18,7 @@ Index:
   malformed line, a commented line, a line without W or R; a key shared by two names of one project, refused to a
   third; names ignoring case and stored as the keys file spells them; a key changed in the file applies
   at once
-- permissions: a read-only key runs every read (export and download too) and is refused every write
+- permissions: a read-only key runs every read and is refused every write, the download and the export
 - favicon: asked with the key (none: refused); a project's own icon made on the first request, kept in the data's
   cache folder (never the project's), its slices from the project's items; made again after an add or a delete only
   when old enough; a project not initialized gets the default icon; a read-only key gets it too
@@ -354,7 +354,7 @@ class RemoteTrackerTest(unittest.TestCase):
     def test_read_only_key(self):
         reader = {"project": "Small", "args": None}
         send = lambda *args: self.raw(dict(reader, args=["--user", "Reader", *args]), "reader-small-1")
-        # Every read runs, export and download included; whoami says it cannot write.
+        # Every read runs; whoami says it cannot write.
         for args in (("list",), ("--json", "show", "1"), ("history", "1"), ("section", "1", "Specs"), ("questions",),
                      ("users",), ("report",), ("next",)):
             status, reply = send(*args)
@@ -362,15 +362,16 @@ class RemoteTrackerTest(unittest.TestCase):
         self.assertEqual(self.raw({"args": ["--user", "Reader", "whoami"]}, "reader-small-1", "/whoami")[1],
                          {"user": "Reader", "project": "Small", "write": False})
         self.assertEqual(self.raw({"args": ["--user", "Lara", "whoami"]}, KEYS["Small", "Lara"], "/whoami")[1]["write"], True)
-        request = urllib.request.Request(self.url + "/download", json.dumps({"args": ["--user", "Reader", "download"]}).encode(),
-                                         {"Content-Type": "application/json", "Authorization": "Bearer reader-small-1"})
-        with urllib.request.urlopen(request, timeout=60) as response:
-            self.assertEqual(response.read(16)[:15], b"SQLite format 3")
+        # The whole project does not go out to a key that only reads: no database, no export.
+        refused = (403, {"exit_code": 1, "stdout": "", "stderr": "track: not allowed: this key can only read\n"})
+        self.assertEqual(self.raw(dict(reader, args=["--user", "Reader", "download"]), "reader-small-1", "/download"), refused)
+        self.assertEqual(self.raw(dict(reader, args=["--user", "Reader", "export"]), "reader-small-1", "/export"), refused)
         # Every write is refused, nothing written; a section read is a read, a section set a write.
         before = self.remote("Small", "--json", "show", "1")[1]
         for args in (("note", "1", "x"), ("add", "feature", "X"), ("set", "1", "title=X"), ("rank", "1", "1"),
                      ("close", "1"), ("delete", "1"), ("ask", "1", "?"), ("section", "1", "Specs", "--set", "x"),
                      ("section", "1", "Specs", "--set=x"), ("add-section", "1", "### X"), ("replace", "1", "a", "b"),
+                     ("edit-note", "1", "x"), ("delete-note", "1"), ("restore-note", "1"),
                      ("dump",), ("init", "--language", "en"), ("nonsense",)):
             self.assertEqual(send(*args), (403, {"exit_code": 1, "stdout": "", "stderr": "track: not allowed: this key can only read\n"}), args)
         self.assertEqual(self.remote("Small", "--json", "show", "1")[1], before)

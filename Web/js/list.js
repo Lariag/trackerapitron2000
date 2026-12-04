@@ -4,6 +4,7 @@
 // other filters are instant. The rank, #, type, status and subject columns stay put while the titles scroll sideways.
 // The desktop GUI's item_list.py.
 import { STATUSES, TYPES, tracker } from "./api.js";
+import { paintChosen } from "./colours.js";
 import { escape } from "./markdown.js";
 
 const $ = id => document.getElementById(id);
@@ -159,9 +160,8 @@ export class ItemList {
   chip(name, group) {
     const chip = Object.assign(document.createElement("button"), { textContent: name, className: "chip" });
     chip.addEventListener("click", () => {
-      chip.classList.toggle("checked");
       // A checked chip takes the colour of what it filters.
-      chip.style.background = chip.style.borderColor = chip.classList.contains("checked") ? `var(--${name})` : "";
+      paintChosen(chip, name, !chip.classList.contains("checked"));
       this.applyFilters();
     });
     $(group).append(chip);
@@ -225,10 +225,9 @@ export class ItemList {
     }
     this.rows = rows;
     this.render();
-    if (this.currentId !== null && !this.select(this.currentId)) {
-      this.currentId = null;
-      this.onSelected(null);
-    }
+    // The item shown stays shown when the filters hide its row (after a change, or a filter picked): it is marked
+    // again when its row comes back.
+    if (this.currentId !== null) this.select(this.currentId);
   }
 
   render() {
@@ -259,14 +258,15 @@ export class ItemList {
     $("table-box").style.setProperty("--hbar", `${bar ? bar + 1 : 0}px`);
   }
 
-  // Show an item as selected, scrolled into view; false when it is not in the shown rows.
+  // Show an item as selected (null: none), scrolled into view; false when it is not in the shown rows (it is marked
+  // when it comes back).
   select(itemId) {
+    this.currentId = itemId;
     const tr = this.body.querySelector(`tr[data-id="${itemId}"]`);
     for (const other of this.body.querySelectorAll("tr.selected")) other.classList.remove("selected");
     if (!tr) return false;
     tr.classList.add("selected");
     tr.scrollIntoView({ block: "nearest" });
-    this.currentId = itemId;
     return true;
   }
 
@@ -296,10 +296,7 @@ export class ItemList {
     $("search-clear").hidden = true;
     this.searchIds = null;
     this.namedIds = new Set();
-    for (const chip of [...this.typeChips.values(), ...this.statusChips.values()]) {
-      chip.classList.remove("checked");
-      chip.style.background = chip.style.borderColor = "";
-    }
+    for (const chip of [...this.typeChips.values(), ...this.statusChips.values()]) paintChosen(chip, chip.textContent, false);
     $("subject-filter").value = "";
     $("only-questions").classList.remove("checked");
     $("show-closed").classList.remove("checked");

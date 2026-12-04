@@ -1,6 +1,8 @@
 // The dialogs, as the desktop GUI has them: a question with buttons, quick add (Enter creates), add section, history
 // (versions with the old bodies), the report; and the login.
-import { CliError, TYPES, fileStamp, saveFile, session, tracker } from "./api.js";
+import { CLOSED, CliError, TYPES, fileStamp, saveFile, session, tracker } from "./api.js";
+import { paintChosen } from "./colours.js";
+import { SECTION_LEVEL, loadTypeSections, sectionProblem, template } from "./sections.js";
 import { renderDiff } from "./diff.js";
 import { escape, show } from "./markdown.js";
 
@@ -55,6 +57,40 @@ export function ask(title, text, buttons) {
 
 export const warn = (title, text) => ask(title, text, [["ok", "OK", true]]);
 
+// An item's children in a big list, in the next order: rank, id, type, status and title (whole, however long). Resolves
+// with the id of the one clicked to open, or null.
+export async function childrenList(item) {
+  $("children-title").textContent = `Children of #${item.item_id} (${item.children.length})`;
+  const body = $("children-table").tBodies[0];
+  body.innerHTML = item.children.map(kid => `<tr data-id="${kid.item_id}"${CLOSED.includes(kid.status) ? ' class="closed"' : ""}>`
+    + `<td class="num">${kid.rank ?? ""}</td><td class="num">${kid.item_id}</td>`
+    + `<td class="type-${escape(kid.type)}">${escape(kid.type)}</td><td class="status-${escape(kid.status)}">${escape(kid.status)}</td>`
+    + `<td>${escape(kid.title)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">No children.</td></tr>';
+  body.onclick = event => {
+    const id = event.target.closest("tr")?.dataset.id;
+    if (id) closeDialog($("children-dialog"), id);
+  };
+  const picked = await modal($("children-dialog"));
+  return picked ? Number(picked) : null;
+}
+
+// A type's sections, to copy into a body that keeps its own text after the type changed.
+export async function showTemplate(type, text) {
+  $("template-title").textContent = `The sections of a ${type}`;
+  $("template-note").textContent = "The body keeps its text: put these headings in it, in this order, before saving.";
+  $("template-text").value = text;
+  $("template-copy").onclick = async () => {
+    await navigator.clipboard?.writeText(text).catch(() => null);
+    $("template-text").select();
+    $("template-copy").textContent = "Copied";
+  };
+  $("template-copy").textContent = "Copy";
+  const shown = modal($("template-dialog"));
+  $("template-text").focus();
+  $("template-text").select();
+  await shown;
+}
+
 // A form dialog: shown, its submit closes it with "ok"; resolves with whether it was submitted.
 async function formDialog(dialogId, formId, focus, valid) {
   const form = $(formId);
@@ -65,42 +101,6 @@ async function formDialog(dialogId, formId, focus, valid) {
   const result = modal($(dialogId));
   $(focus).focus();
   return (await result) === "ok";
-}
-
-// Every type's fixed sections ({type: [titles]}, `sections --types`), asked once per project; null when the server's
-// CLI cannot tell (an older one): the form then works without a template.
-let typeSections = { project: null, promise: null };
-function loadTypeSections() {
-  if (typeSections.project !== session.project || !typeSections.promise) {
-    typeSections = { project: session.project, promise: tracker.query("sections", "--types").catch(() => null) };
-  }
-  return typeSections.promise;
-}
-
-// The heading level of an item's fixed sections; only deeper subsections can be added (the CLI refuses the rest).
-const SECTION_LEVEL = 2;
-// A new item's body with its type's sections, empty: the CLI's template (track.py template_body).
-const template = titles => titles.map(title => "#".repeat(SECTION_LEVEL) + " " + title).join("\n\n");
-
-// Why a body does not follow a type's sections, or "" when it does: the CLI's rule (track.py template_problem), so
-// the form says it before the CLI refuses. Headings are lines of 1-6 `#`s then a space; none inside a fenced block.
-function sectionProblem(body, titles) {
-  const found = [];
-  let fence = null, textFirst = false;
-  for (const line of body.split("\n")) {
-    const marker = /^ {0,3}(```|~~~)/.exec(line)?.[1] ?? null;
-    const heading = fence || marker ? null : /^(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
-    const top = heading && heading[1].length <= SECTION_LEVEL;
-    // Anything but blank lines before the first fixed section (text, a code block, a subsection) is outside them.
-    if (!found.length && !top && line.trim()) textFirst = true;
-    if (fence) { if (marker === fence) fence = null; continue; }
-    if (marker) { fence = marker; continue; }
-    if (top) found.push(heading[1] + " " + (heading[2] ?? "").trim());
-  }
-  if (textFirst) return "text before the first section";
-  const expected = titles.map(title => "#".repeat(SECTION_LEVEL) + " " + title);
-  return found.join("\n") === expected.join("\n") ? ""
-    : `expected ${expected.join(", ")}; found ${found.join(", ") || "no sections"}`;
 }
 
 // Type (a row of buttons, the chosen one in its type's colour), title, subject, optional body and "put it first";
@@ -120,11 +120,7 @@ export async function quickAdd(subjects, defaultType = "feature") {
   const choose = name => {
     if (body.value && body.value === templateOf(type)) body.value = templateOf(name) ?? "";
     type = name;
-    for (const button of $("add-type").children) {
-      const on = button.dataset.type === name;
-      button.classList.toggle("checked", on);
-      button.style.background = button.style.borderColor = on ? `var(--${name})` : "";
-    }
+    for (const button of $("add-type").children) paintChosen(button, button.dataset.type, button.dataset.type === name);
     body.placeholder = templateOf(name) ?? "Body (markdown), optional: empty gives the type's sections, and any body must keep them";
     checkBody();
   };
@@ -205,24 +201,31 @@ function applyHistoryMode() {
   $("history-lists").classList.toggle("two", diff);
 }
 
-export async function history(itemId) {
+// The versions of an item. `unsaved`: an edit not saved yet, as an item ({...fields, version} numbered after the
+// latest), listed last as "unsaved" and comparable like any version; `compare`: the two versions to open in Diff on
+// (Diff is then on for this window only, its saved choice left alone).
+export async function history(itemId, { unsaved = null, compare = null } = {}) {
   $("history-title").textContent = `History of #${itemId}`;
   const view = $("history-view");
   Object.assign(historyState, { itemId, picks: [null, null], cache: new Map() });
+  if (unsaved) historyState.cache.set(unsaved.version, Promise.resolve(unsaved));
+  if (compare) $("history-diff").checked = true;
   for (const id of ["history-versions", "history-versions-b"]) $(id).replaceChildren();
   view.replaceChildren();
   applyHistoryMode();
   const shown = modal($("history-dialog"));
   try {
-    const versions = await tracker.history(itemId);
+    const versions = [...await tracker.history(itemId), ...(unsaved ? [unsaved] : [])];
     // Who made each version, after its date; `?` when unknown (written before users existed).
     const users = versions.map(version => version.changed_by || "?");
     const width = Math.max(0, ...users.map(user => user.length));
     for (const [side, id] of [[0, "history-versions"], [1, "history-versions-b"]]) {
       for (const [i, version] of versions.entries()) {
         const li = document.createElement("li");
-        li.textContent = `v${String(version.version).padEnd(3)} ${version.changed}  ${users[i].padEnd(width)}  `
+        const number = version === unsaved ? "—  " : String(version.version).padEnd(3);
+        li.textContent = `v${number} ${version.changed}  ${users[i].padEnd(width)}  `
           + `${version.type.padEnd(8)} ${version.status.padEnd(7)} ${version.title}${version.deleted ? "  DELETED" : ""}`;
+        li.classList.toggle("unsaved", version === unsaved);
         li.dataset.version = version.version;
         li.onclick = () => pick(side, version.version);
         $(id).append(li);
@@ -230,7 +233,7 @@ export async function history(itemId) {
     }
     // The latest version picked; the second list on the one before it, so Diff opens on the latest change.
     const last = versions[versions.length - 1]?.version ?? null;
-    historyState.picks = [last, versions.length > 1 ? versions[versions.length - 2].version : last];
+    historyState.picks = compare ?? [last, versions.length > 1 ? versions[versions.length - 2].version : last];
     markPicks();
     await showHistory();
   } catch (error) {
@@ -238,6 +241,7 @@ export async function history(itemId) {
     view.textContent = error.message;
   }
   await shown;
+  $("history-diff").checked = localStorage.getItem(DIFF_KEY) === "true";
 }
 
 function pick(side, version) {

@@ -10,12 +10,15 @@
   --muted: #8a919e;
   --spec: #3ecf8e; --feature: #4f8cff; --bug: #ff5f6d; --debt: #c58fff; --problem: #ffb44f;
   --draft: var(--muted); --open: var(--text); --doing: #4fd1a1; --postponed: #c9a26b; --done: #5f6b7a; --dropped: #5f6b7a;
+  /* The text on a type's or a status's colour (a chosen chip): dark, unless `--on-NAME` says otherwise. */
+  --on-colour: #14161a;
 }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 /* The text size: the whole page zoomed (prefs.js sets --zoom); a percentage height is not zoomed, so it still fills the
-   window. */
+   window. A length from the window's size (vw, vh, dvh) is zoomed like any other: one meant to fit the window is divided
+   by the zoom, as `calc(92vw / var(--zoom, 1))`. */
 body { zoom: var(--zoom, 1); }
 body {
   background: var(--bg); color: var(--text); font: 13px "Segoe UI", sans-serif;
@@ -26,7 +29,7 @@ body {
 .mono, pre, code, textarea.mono { font-family: Consolas, monospace; font-size: 13px; }
 .rendered code { font-size: 12px; }
 .muted { color: var(--muted); }
-.big { font-size: 18px; }
+.big-text { font-size: 18px; }
 .grow { flex: 1; }
 .error { color: var(--bug); margin: 0; }
 .heading { color: var(--muted); font-weight: 600; font-size: 11px; letter-spacing: 1px; }
@@ -58,7 +61,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:disabled { background: var(--panel-alt); border-color: var(--border); color: var(--muted); font-weight: 400; }
 button.danger:hover:not(:disabled) { border-color: var(--bug); color: var(--bug); }
 button.chip { padding: 2px 8px; border-radius: 10px; font-size: 12px; }
-button.chip.checked { color: #14161a; }
 
 /* Window: toolbar, the two panes, the status bar. */
 #toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
@@ -69,7 +71,9 @@ button.chip.checked { color: #14161a; }
 /* The list's share: 38% of the window, never under 460 px nor over 860 px (dragging the handle sets it). */
 #list-pane { flex: 0 0 clamp(460px, 38%, 860px); container-type: inline-size; }
 #view-pane { flex: 1; gap: 8px; }
-.pane.disabled { opacity: 0.55; pointer-events: none; }
+/* No item open: no item pane, the list takes the window. */
+body:not(.item-open) :is(#view-pane, .handle[data-split="main"]) { display: none; }
+body:not(.item-open) #list-pane { flex: 1 1 auto !important; }  /* over the width dragged for the split */
 .handle { background: var(--border); flex: 0 0 1px; position: relative; }
 .handle::after { content: ""; position: absolute; inset: -3px; }
 .handle.vertical { cursor: col-resize; }
@@ -81,6 +85,8 @@ button.chip.checked { color: #14161a; }
    two menus (More, the user's). */
 button.nav { display: none; }
 body.fullscreen button.nav { display: inline-block; }
+/* A touch device (a phone, a tablet) always has them: a narrow window on a desktop does not. */
+@media (hover: none) and (pointer: coarse) { button.nav { display: inline-block; } }
 .menu-anchor { position: relative; }
 #more-button { font-weight: 700; letter-spacing: 1px; }
 #more-popup { min-width: 180px; }
@@ -112,6 +118,10 @@ body.fullscreen button.nav { display: inline-block; }
 button.chip.toggle.checked { background: var(--accent); border-color: var(--accent); color: white; }
 button.link { background: none; border: none; color: var(--accent); padding: 0 4px; }
 button.link:hover:not(:disabled) { text-decoration: underline; }
+/* A button that reads as plain muted text (the item's last change), underlined on hover. */
+button.plain { background: none; border: none; padding: 0; color: var(--muted); white-space: nowrap; }
+button.plain:hover:not(:disabled) { text-decoration: underline; }
+.dates-popup { right: 0; min-width: 0; white-space: pre; font-size: 12px; color: var(--text); }
 #list-count { white-space: nowrap; }
 
 /* The list: the table scrolls inside #table-scroll, made taller than #table-box by its sideways scrollbar's height
@@ -153,10 +163,35 @@ button.link:hover:not(:disabled) { text-decoration: underline; }
 
 /* The item. */
 input.title { flex: 1; font-size: 18px; font-weight: 600; background: transparent; border-color: transparent; min-width: 120px; }
-input.title:hover, input.title:focus { border-color: var(--border); background: var(--panel); }
-input.title[readonly]:focus { border-color: var(--border); }
-.fields { gap: 8px; }
-#family { line-height: 1.5; }
+input.title:not([readonly]) { border-color: var(--border); background: var(--panel); }
+input.title:not([readonly]):focus { border-color: var(--accent); }
+input.title[readonly] { cursor: default; }
+/* The type as a pill in its colour; the close button a red cross, apart from the rest. */
+.pill { font-size: 12px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 10px; white-space: nowrap; }
+button.close-x { color: var(--bug); background: transparent; border-color: transparent; font-weight: 700; font-size: 16px;
+                 padding: 2px 9px; margin-left: 6px; }
+button.close-x:hover:not(:disabled) { border-color: var(--bug); }
+.unsaved { color: var(--problem); font-size: 12px; white-space: nowrap; }
+/* One line on a desktop: the title shrinks, and the actions that do not fit beside it go into the item's menu. */
+#item-head { gap: 6px; flex-wrap: nowrap; }
+.banner { display: flex; align-items: center; gap: 10px; padding: 4px 10px; border: 1px solid var(--border);
+          border-radius: 6px; background: var(--panel); color: var(--muted); }
+.banner.deleted { border-color: var(--bug); color: var(--bug); }
+.fields { gap: 6px 16px; flex-wrap: wrap; }
+.fields .field { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#parent-preview { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* The status: a pill with its colour's dot, opening the statuses with what each means. */
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+button.status-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 14px; padding: 3px 10px; }
+button.status-pill:disabled { color: var(--text); border-color: var(--border); }
+.status-menu { left: 0; right: auto; min-width: 300px; gap: 2px; }
+.status-menu button { display: grid; grid-template-columns: 12px 80px 1fr; align-items: center; gap: 8px; text-align: left;
+                      background: transparent; border-color: transparent; }
+.status-menu button.current { background: var(--panel-alt); border-color: var(--border); }
+.status-menu button:disabled { opacity: 0.45; }
+.status-menu .hint { color: var(--muted); font-size: 12px; white-space: normal; }
+#final-note { flex: 1; height: 48px; }
+#editor-warning { margin-top: 4px; }
 #item-split { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 #body-split { flex: 3; display: flex; min-height: 0; }
 #notes-box { flex: 1; min-height: 0; padding-top: 6px; }
@@ -165,6 +200,30 @@ input.title[readonly]:focus { border-color: var(--border); }
 #refs-box { flex: 0 0 300px; padding-left: 6px; }
 #editor { flex: 1; font-size: 14px; tab-size: 4; }
 #note-row textarea { flex: 1; height: 60px; }
+/* The notes: each with its head (date, writer, mark, last edit, its buttons) and its text. */
+#notes .note { padding: 6px 0; border-bottom: 1px solid var(--border); margin: 0; }
+#notes .note:last-child { border-bottom: none; }
+.note-head { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+.note-head b { color: var(--text); }
+.note-actions { display: inline-flex; gap: 4px; }
+.note-text > :first-child { margin-top: 2px; }
+.note-text > :last-child { margin-bottom: 0; }
+#notes .note.deleted { opacity: 0.5; }
+.note-editor { width: 100%; min-height: 90px; margin: 4px 0; }
+/* An item's children, in a big list. */
+#children-box { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+#children-table { width: 100%; border-collapse: collapse; }
+#children-table th { position: sticky; top: 0; background: var(--bg); color: var(--muted); text-align: left; padding: 4px 8px;
+                     border-bottom: 1px solid var(--border); }
+#children-table td { padding: 4px 8px; vertical-align: top; cursor: pointer; }
+#children-table td:nth-child(-n+4) { white-space: nowrap; }
+#children-table .num { text-align: right; }
+#children-table tbody tr:nth-child(odd) td { background: var(--stripe); }
+#children-table tbody tr:hover td { background: var(--panel-alt); }
+#children-table tr.closed td:last-child { color: var(--muted); }
+#template-text { height: 180px; }
+#ask-text { white-space: pre-line; }
+#history-versions li.unsaved, #history-versions-b li.unsaved { color: var(--problem); }
 .list { list-style: none; margin: 0; padding: 4px; overflow: auto; flex: 1; background: var(--panel);
         border: 1px solid var(--border); border-radius: 6px; }
 .list li { padding: 4px 6px; border-radius: 4px; cursor: pointer; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
@@ -201,11 +260,10 @@ dialog h2 { margin: 0 0 6px; font-size: 16px; }
 .form .field { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--muted); }
 .warning { color: var(--problem); font-size: 12px; }
 /* New item: wide, a tall body; the chosen type in its colour. */
-#add-dialog { width: min(820px, 94vw); }
-#add-body { height: min(340px, 38vh); }
-#add-type button.checked { color: #14161a; }
+#add-dialog { width: min(820px, calc(94vw / var(--zoom, 1))); }
+#add-body { height: min(340px, calc(38vh / var(--zoom, 1))); }
 .buttons { display: flex; justify-content: flex-end; gap: 6px; }
-dialog.big { width: min(1100px, 92vw); height: min(780px, 88vh); }
+dialog.big { width: min(1100px, calc(92vw / var(--zoom, 1))); height: min(780px, calc(88vh / var(--zoom, 1))); }
 dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
 .dialog-head { display: flex; align-items: center; gap: 6px; }
 .dialog-split { flex: 1; display: flex; gap: 8px; min-height: 0; }
@@ -253,14 +311,13 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   #view-pane { display: none; overflow-y: auto; }
   body.item-open #list-pane { display: none; }
   body.item-open #view-pane { display: flex; }
-  #view-pane.disabled { opacity: 1; pointer-events: auto; }
-  button.nav { display: inline-block; }
   .nav-label { display: none; }
   #items th:nth-child(1), #items td:nth-child(1), #items th:nth-child(5), #items td:nth-child(5) { display: none; }
   #toolbar #back, #toolbar #forward { padding: 4px 8px; }
   #view-pane > .row:first-child { row-gap: 6px; }
-  input.title { order: -1; flex: 1 0 100%; font-size: 17px; }
-  #to-list { order: -2; }
+  #item-head { flex-wrap: wrap; }
+  input.title { order: 1; flex: 1 0 100%; font-size: 17px; }
+  #item-menu-anchor { margin-left: auto; }
   .fields { row-gap: 6px; }
   .fields .grow { display: none; }
   #dates { flex: 1 0 100%; }
@@ -269,7 +326,7 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   #outline { max-height: 160px; }
   #outline-box, #editor-box, #refs-box { padding: 0; }
   #editor-box, #preview { margin: 0 0 8px; }
-  #editor { min-height: 60vh; }
+  #editor { min-height: calc(60vh / var(--zoom, 1)); }
   #preview, #notes { overflow: visible; }
   #refs-box { margin-bottom: 8px; }
   #refs { max-height: 240px; }
@@ -278,8 +335,9 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   #note-row button { margin-left: auto; }
   /* Centred in the visible screen (dvh: without the browser's own bars, which would hide a dialog's bottom), and
      scrolling when it does not fit (a keyboard open). */
-  dialog { width: calc(100vw - 16px); max-width: none; max-height: calc(100dvh - 16px); margin: auto; overflow: auto; }
-  dialog.big { height: calc(100dvh - 16px); }
+  dialog { width: calc((100vw - 16px) / var(--zoom, 1)); max-width: none; max-height: calc((100dvh - 16px) / var(--zoom, 1));
+           margin: auto; overflow: auto; }
+  dialog.big { height: calc((100dvh - 16px) / var(--zoom, 1)); }
   .form, .form.wide { min-width: 0; }
   .dialog-split { flex-direction: column; }
   #history-lists { flex: 0 0 35%; }
@@ -288,7 +346,7 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
 #user-who { white-space: pre-line; }
 
 /* Read-only mode (a key with R): the writing controls are gone; reading, history, report, export and download stay. */
-body.read-only :is(#edit-toggle, #done, #drop, #delete, #restore, #add-section, #new, #note-row, #editor-box) { display: none !important; }
+body.read-only :is(#edit, #cancel, #save, #delete, #restore, #add-section, #new, #note-row, #editor-box, .note-actions) { display: none !important; }
 .badge { font-size: 11px; color: var(--postponed); border: 1px solid var(--postponed); border-radius: 10px; padding: 1px 8px; }
 
 /* The light theme (picked in the user menu, or the browser's): the same colours for types and statuses, a light
@@ -302,6 +360,8 @@ body.read-only :is(#edit-toggle, #done, #drop, #delete, #restore, #add-section, 
   --text: #1d2027;
   --muted: #6a7180;
   --open: var(--text); --draft: var(--muted);
+  /* The darker colours of the light theme take white text. */
+  --on-feature: white; --on-draft: white; --on-open: white; --on-done: white; --on-dropped: white;
   color-scheme: light;
 }
 :root { color-scheme: dark; }
@@ -354,6 +414,15 @@ button.inside#key-eye.shown { opacity: 1; }
 .diff-row.gap .diff-text { padding: 2px 0; }
 
 /* The history window nearly fills the browser window: only a small margin around it. */
-#history-dialog { width: calc(100vw - 32px); height: calc(100dvh - 32px); max-width: none; max-height: none; }
+#history-dialog { width: calc((100vw - 32px) / var(--zoom, 1)); height: calc((100dvh - 32px) / var(--zoom, 1));
+                  max-width: none; max-height: none; }
 .diff-cut { color: var(--muted); }
 .check-inline.disabled { color: var(--muted); cursor: default; }
+
+/* A phone's toolbar: no name next to the icon (this comes after #brand's own rule), no extra room around + New and
+   the user's button. */
+@media (max-width: 800px) {
+  #brand { display: none; }
+  #new { margin-right: 0; }
+  #user-menu { margin-left: 0; }
+}

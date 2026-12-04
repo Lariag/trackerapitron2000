@@ -15,7 +15,10 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
                              ILogger<Requests> logger)
 {
     private const string NotAllowed = "not allowed";
+    private const string ReadOnly = "not allowed: this key can only read";
 
+    /// <summary>A request let in: its command line, project and user, and whether its key may write (a key that may
+    /// not only reads: it is refused every write, and taking the whole project out, the database or its export).</summary>
     private sealed record Admission(CommandLine Line, string Project, string User, bool CanWrite);
 
     /// <summary>Run a tracker command on the project and give back what it printed and its exit code.</summary>
@@ -27,7 +30,7 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
             return Log(request, null, refusal!, clock);
         var line = admission.Line;
         if (line.Writes && !admission.CanWrite)
-            return Log(request, admission, Refuse(403, "not allowed: this key can only read"), clock);
+            return Log(request, admission, Refuse(403, ReadOnly), clock);
         if (line.Command == "export")
             return Log(request, admission, Refuse(400, "export runs through the client, which brings its files back"), clock);
         var result = await runner.Locked(admission.Project, async token =>
@@ -72,13 +75,15 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
         return Log(request, admission, Results.Content(svg, "image/svg+xml"), clock, 0);
     }
 
-    /// <summary>The project's database file, copied while no command runs on it.</summary>
+    /// <summary>The project's database file, copied while no command runs on it; only for a key that writes.</summary>
     public async Task<IResult> Download(TrackRequest request, string? key)
     {
         var clock = Stopwatch.StartNew();
         var (admission, refusal) = Admit(request, key);
         if (admission is null)
             return Log(request, null, refusal!, clock);
+        if (!admission.CanWrite)
+            return Log(request, admission, Refuse(403, ReadOnly), clock);
         var database = Path.Combine(runner.ProjectDir(admission.Project), "tracker.db");
         var bytes = await runner.Locked<byte[]?>(admission.Project,
             async token => File.Exists(database) ? await File.ReadAllBytesAsync(database, token) : null, () => null);
@@ -87,13 +92,16 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
         return Log(request, admission, Results.File(bytes, "application/octet-stream", "tracker.db"), clock, 0);
     }
 
-    /// <summary>The project exported by the CLI (its markdown folder), as a zip holding that folder.</summary>
+    /// <summary>The project exported by the CLI (its markdown folder), as a zip holding that folder; only for a key
+    /// that writes.</summary>
     public async Task<IResult> Export(TrackRequest request, string? key)
     {
         var clock = Stopwatch.StartNew();
         var (admission, refusal) = Admit(request, key);
         if (admission is null)
             return Log(request, null, refusal!, clock);
+        if (!admission.CanWrite)
+            return Log(request, admission, Refuse(403, ReadOnly), clock);
         var (result, zip) = await runner.Locked(admission.Project, async token =>
         {
             if (!Directory.Exists(runner.ProjectDir(admission.Project)))
