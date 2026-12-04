@@ -91,6 +91,11 @@ button.chip.checked { color: #14161a; }
 #table-box { flex: 1; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; outline: none; }
 #table-box:focus { border-color: var(--accent); }
 #items { width: 100%; border-collapse: collapse; }
+#items th[data-sort] { cursor: pointer; user-select: none; }
+#items th[data-sort]:hover { color: var(--text); }
+#items th.sorted { color: var(--accent); }
+#items th.sorted::after { content: " B2"; font-size: 9px; }
+#items th.sorted.reversed::after { content: " BC"; }
 #items th { position: sticky; top: 0; background: var(--bg); color: var(--muted); font-weight: 600; text-align: left;
             padding: 4px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 #items td { padding: 4px 6px; white-space: nowrap; cursor: default; }

@@ -19,6 +19,33 @@ function compareKeys(a, b) {
   return a.length - b.length;
 }
 
+// The orders a column header sorts by, first click; a second click reverses it. Ties go by id, ascending.
+const TYPE_ORDER = ["feature", "bug", "debt", "problem", "spec"];
+const STATUS_ORDER = ["doing", "open", "postponed", "draft", "done", "dropped"];
+const byText = field => (a, b) => (a[field] || "").localeCompare(b[field] || "", undefined, { sensitivity: "base" });
+const byList = (field, order) => (a, b) => order.indexOf(a[field]) - order.indexOf(b[field]);
+const SORTS = {
+  id: (a, b) => b.item_id - a.item_id,  // the newest first
+  type: byList("type", TYPE_ORDER),
+  status: byList("status", STATUS_ORDER),
+  subject: byText("subject"),
+  title: byText("title"),
+};
+const SORT_KEY = "tracker.sort";
+
+// `rows` sorted by a column, reversed or not. Rank keeps the ranked items first either way, in the next order
+// (reversed, the next order backwards), and the unranked after them by id.
+function sortRows(rows, column, reversed, byId) {
+  const flip = compare => (reversed ? (a, b) => compare(b, a) : compare);
+  if (column === "rank") {
+    const ranked = nextTreeOrder(rows.filter(row => row.rank !== null), byId).map(row => ({ ...row, depth: 0 }));
+    const unranked = rows.filter(row => row.rank === null).sort((a, b) => a.item_id - b.item_id);
+    return [...(reversed ? ranked.reverse() : ranked), ...unranked];
+  }
+  const compare = flip(SORTS[column]);
+  return [...rows].sort((a, b) => compare(a, b) || a.item_id - b.item_id);
+}
+
 // `rows` in the next order as a tree: each child right after its parent (ranked among its siblings), each row a copy
 // with its `depth` (0 at the top level). The chain of parents comes from `byId`, every loaded row, so a child keeps
 // its place even when its parent is filtered out.
@@ -42,6 +69,8 @@ export class ItemList {
     this.questionIds = new Set();
     // Ids matching the search text, from the CLI; null while the search box is empty.
     this.searchIds = null;
+    // Ids named in the search box (`#12`): always listed.
+    this.namedIds = new Set();
     this.rows = [];
     this.currentId = null;
     this.body = $("items").tBodies[0];
@@ -64,6 +93,24 @@ export class ItemList {
       this.runSearch();
     });
     $("subject-filter").addEventListener("change", () => this.applyFilters());
+    // A column header sorts by it (again: reversed); the next order and a column sort take each other's place.
+    this.sort = JSON.parse(localStorage.getItem(SORT_KEY) || "null");
+    for (const th of document.querySelectorAll("#items th[data-sort]")) {
+      th.addEventListener("click", () => {
+        const column = th.dataset.sort;
+        this.sort = { column, reversed: this.sort?.column === column ? !this.sort.reversed : false };
+        localStorage.setItem(SORT_KEY, JSON.stringify(this.sort));
+        $("order").classList.remove("checked");
+        this.applyFilters();
+      });
+    }
+    // Runs before the toggle below: still unchecked here means Next order is being switched on.
+    $("order").addEventListener("click", () => {
+      if ($("order").classList.contains("checked")) return;
+      this.sort = null;
+      localStorage.removeItem(SORT_KEY);
+    });
+    if (this.sort) $("order").classList.remove("checked");
     for (const id of ["order", "only-questions", "show-closed"]) {
       $(id).addEventListener("click", () => { $(id).classList.toggle("checked"); this.applyFilters(); });
     }
@@ -105,9 +152,14 @@ export class ItemList {
   get subjects() { return [...$("subject-filter").options].slice(1).map(option => option.value); }
 
   // Ask the CLI which items match the search text, then filter.
+  // An item named in the search box (`#12`) is always listed, whatever the other filters: searching the texts for its
+  // id would only find what its references already show. The rest of the text is searched as usual.
   async runSearch() {
-    const query = $("search").value.trim();
-    this.searchIds = query ? await tracker.searchIds(query, this.showDeleted) : null;
+    const text = $("search").value;
+    this.namedIds = new Set([...text.matchAll(/#(\d+)\b/g)].map(match => Number(match[1])));
+    const query = text.replace(/#\d+\b/g, " ").trim();
+    this.searchIds = query ? await tracker.searchIds(query, this.showDeleted)
+      : this.namedIds.size ? new Set() : null;  // only ids: nothing else is listed
     this.applyFilters();
   }
 
@@ -119,11 +171,17 @@ export class ItemList {
     const onlyQuestions = this.checked("only-questions");
     // An open question is worth seeing even on a closed item.
     const hideClosed = !statuses.size && !this.checked("show-closed") && !onlyQuestions;
-    let rows = this.allRows.filter(row =>
-      (!types.size || types.has(row.type)) && (!statuses.size || statuses.has(row.status))
+    let rows = this.allRows.filter(row => this.namedIds?.has(row.item_id) || (!types.size || types.has(row.type)) && (!statuses.size || statuses.has(row.status))
       && (!onlyQuestions || this.questionIds.has(row.item_id)) && !(hideClosed && ["done", "dropped"].includes(row.status))
       && (!subject || row.subject === subject) && (this.searchIds === null || this.searchIds.has(row.item_id)));
-    if (this.nextOrder) rows = nextTreeOrder(rows, new Map(this.allRows.map(row => [row.item_id, row])));
+    const byId = new Map(this.allRows.map(row => [row.item_id, row]));
+    if (this.sort && !this.nextOrder) rows = sortRows(rows, this.sort.column, this.sort.reversed, byId);
+    else if (this.nextOrder) rows = nextTreeOrder(rows, byId);
+    for (const th of document.querySelectorAll("#items th[data-sort]")) {
+      const sorted = !this.nextOrder && this.sort?.column === th.dataset.sort;
+      th.classList.toggle("sorted", sorted);
+      th.classList.toggle("reversed", sorted && this.sort.reversed);
+    }
     this.rows = rows;
     this.render();
     if (this.currentId !== null && !this.select(this.currentId)) {
@@ -177,6 +235,7 @@ export class ItemList {
     $("search").value = "";
     $("search-clear").hidden = true;
     this.searchIds = null;
+    this.namedIds = new Set();
     for (const chip of [...this.typeChips.values(), ...this.statusChips.values()]) {
       chip.classList.remove("checked");
       chip.style.background = chip.style.borderColor = "";
