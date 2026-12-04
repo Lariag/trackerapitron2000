@@ -22,7 +22,8 @@ const STORE_KEY = "tracker.login";
 // The login: where it is kept (remembered: this browser's local storage; else this tab's session storage).
 // The email is only for the user's Gravatar picture: it is kept with the login and never sent to the server.
 export const session = {
-  user: null, key: null, email: "", project: null,
+  // canWrite: whether the server lets this key write (a read-only key: the page shows itself read-only).
+  user: null, key: null, email: "", project: null, canWrite: false,
 
   load() {
     const saved = localStorage.getItem(STORE_KEY) ?? sessionStorage.getItem(STORE_KEY);
@@ -77,12 +78,20 @@ export async function whoAmI() {
   const who = await post("/whoami", ["whoami"]);
   session.user = who.user;
   session.project = who.project;
+  session.canWrite = Boolean(who.write);
   return who;
 }
 
-// Save a reply's file in the browser's downloads.
-async function saveFile(response, name) {
-  const url = URL.createObjectURL(await response.blob());
+// A date and time for a file name: 20261204_153012, local time.
+export function fileStamp(date = new Date()) {
+  const two = n => String(n).padStart(2, "0");
+  return `${date.getFullYear()}${two(date.getMonth() + 1)}${two(date.getDate())}_`
+    + `${two(date.getHours())}${two(date.getMinutes())}${two(date.getSeconds())}`;
+}
+
+// Save a reply (or a Blob) as a file in the browser's downloads.
+export async function saveFile(response, name) {
+  const url = URL.createObjectURL(response instanceof Blob ? response : await response.blob());
   const link = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.append(link);
   link.click();
@@ -143,7 +152,12 @@ export const tracker = {
   // Every item as markdown files: the server's export, saved as a zip in the browser's downloads.
   async export() {
     const response = await post("/export", ["export"], { raw: true });
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "_");
-    await saveFile(response, `tracker_export_${session.project}_${stamp}.zip`);
+    await saveFile(response, `tracker_export_${session.project}_${fileStamp()}.zip`);
+  },
+  // The project's database file, as the server has it, saved in the browser's downloads.
+  async download() {
+    const response = await post("/download", ["download"], { raw: true });
+    if (!(response instanceof Response)) throw new CliError("the server sent no database");
+    await saveFile(response, `tracker_${session.project}_${fileStamp()}.db`);
   },
 };

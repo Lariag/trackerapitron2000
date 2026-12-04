@@ -26,7 +26,9 @@ window.DOMPurify.addHook("afterSanitizeAttributes", node => {
 
 // Markdown as safe HTML.
 export function render(markdown) {
-  return window.DOMPurify.sanitize(window.marked.parse(markdown || "", { gfm: true, breaks: false }));
+  // No styles either: an item's text never restyles the page (and the page's policy would block them anyway).
+  return window.DOMPurify.sanitize(window.marked.parse(markdown || "", { gfm: true, breaks: false }),
+    { FORBID_TAGS: ["style"], FORBID_ATTR: ["style"] });
 }
 
 // Fill an element with a markdown text rendered, its references linked.

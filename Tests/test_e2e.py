@@ -15,8 +15,10 @@ Index:
 - write parity: one sequence of writes (files, stdin, two files in one command, questions, ranks, close, delete),
   remote and local, the same outputs; then the downloaded database's dump equals the local one, dates aside
 - authentication: no key, a wrong key, another user's, another project's, a duplicated key's second line, a
-  malformed line, a commented line; a key shared by two names of one project, refused to a third; names ignoring case and stored as the keys file spells them; a key changed in the file applies
+  malformed line, a commented line, a line without W or R; a key shared by two names of one project, refused to a
+  third; names ignoring case and stored as the keys file spells them; a key changed in the file applies
   at once
+- permissions: a read-only key runs every read (export and download too) and is refused every write
 - refusals: raw export, server paths in file arguments, an out-of-range file, no user, two users, a shortened
   option, `--dir` ignored; init: an existing project, a registered new one (created, in its language), an
   unregistered one, a name that is a path; any other command on a project not initialized
@@ -55,11 +57,14 @@ KEYS = {("Physics", "Lara"): "lara-super-important-project", ("Physics", "Claude
         ("Writes", "Lara"): "lara-writes-1", ("Small", "Lara"): "lara-small-1",
         ("Fresh", "Lara"): "lara-fresh-1", ("Physics", "Someone"): "duplicated-key"}
 KEYS_TEXT = "# the test keys\n   # an indented comment: ignored too\n" + "\n".join(
-    f"{key} {project} {name}" for (project, name), key in KEYS.items()) + (
-    "\nduplicated-key Small Other\n"  # a key already used for another project: this line is skipped
-    "claude-physics-1 Physics Claude Fable 5.2\n"  # a key shared by two names of one project
-    "only-two Small\n"                # a malformed line: skipped
-    "#comment-key Small Lara\n"       # a comment, even shaped like a line: never a key
+    f"{key} W {project} {name}" for (project, name), key in KEYS.items()) + (
+    "\nduplicated-key w Small Other\n"  # a key already used for another project: this line is skipped
+    "claude-physics-1 W Physics Claude Fable 5.2\n"  # a key shared by two names of one project
+    "reader-small-1 r Small Reader\n"  # read only (the letter in either case)
+    "no-permission-1 Small Nobody\n"  # no W or R: skipped (Small would be read as the permission)
+    "bad-permission-1 X Small Nobody\n"  # a letter that is neither: skipped
+    "only-two W Small\n"              # a malformed line: skipped
+    "#comment-key W Small Lara\n"     # a comment, even shaped like a line: never a key
     "\n")
 DATE = re.compile(r"\d{4}-\d\d-\d\d( \d\d:\d\d)?")
 
@@ -322,10 +327,40 @@ class RemoteTrackerTest(unittest.TestCase):
             with open(keys, "w", encoding="utf-8") as f:
                 f.write(KEYS_TEXT)
         self.assertEqual(self.raw(ask(project="Small"), "lara-small-1")[0], 200)
+        # A line without a W or R permission opens nothing.
+        for user, key in (("Nobody", "no-permission-1"), ("Nobody", "bad-permission-1")):
+            self.assertEqual(self.raw(ask(user, "Small"), key)[0], 401, key)
         log = open(os.path.join(self.temp, "server.log"), encoding="utf-8").read()
         self.assertIn("keys file line", log)  # the skipped lines are logged...
-        self.assertNotIn("duplicated-key", log)  # ...never their keys
-        self.assertNotIn("lara-small-1", log)
+        self.assertIn("expected 'key W|R project name'", log)
+        for key in ("duplicated-key", "lara-small-1", "no-permission-1", "bad-permission-1"):
+            self.assertNotIn(key, log)  # ...never their keys
+
+    # --- permissions ---
+
+    def test_read_only_key(self):
+        reader = {"project": "Small", "args": None}
+        send = lambda *args: self.raw(dict(reader, args=["--user", "Reader", *args]), "reader-small-1")
+        # Every read runs, export and download included; whoami says it cannot write.
+        for args in (("list",), ("--json", "show", "1"), ("history", "1"), ("section", "1", "Specs"), ("questions",),
+                     ("users",), ("report",), ("next",)):
+            status, reply = send(*args)
+            self.assertEqual((status, reply["exit_code"]), (200, 0), (args, reply))
+        self.assertEqual(self.raw({"args": ["--user", "Reader", "whoami"]}, "reader-small-1", "/whoami")[1],
+                         {"user": "Reader", "project": "Small", "write": False})
+        self.assertEqual(self.raw({"args": ["--user", "Lara", "whoami"]}, KEYS["Small", "Lara"], "/whoami")[1]["write"], True)
+        request = urllib.request.Request(self.url + "/download", json.dumps({"args": ["--user", "Reader", "download"]}).encode(),
+                                         {"Content-Type": "application/json", "Authorization": "Bearer reader-small-1"})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            self.assertEqual(response.read(16)[:15], b"SQLite format 3")
+        # Every write is refused, nothing written; a section read is a read, a section set a write.
+        before = self.remote("Small", "--json", "show", "1")[1]
+        for args in (("note", "1", "x"), ("add", "feature", "X"), ("set", "1", "title=X"), ("rank", "1", "1"),
+                     ("close", "1"), ("delete", "1"), ("ask", "1", "?"), ("section", "1", "Specs", "--set", "x"),
+                     ("section", "1", "Specs", "--set=x"), ("add-section", "1", "### X"), ("replace", "1", "a", "b"),
+                     ("dump",), ("init", "--language", "en"), ("nonsense",)):
+            self.assertEqual(send(*args), (403, {"exit_code": 1, "stdout": "", "stderr": "track: not allowed: this key can only read\n"}), args)
+        self.assertEqual(self.remote("Small", "--json", "show", "1")[1], before)
 
     # --- refusals ---
 

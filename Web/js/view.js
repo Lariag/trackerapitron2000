@@ -4,7 +4,7 @@
 // when leaving the item or the mode, after asking), notes are added with Ctrl+Enter, and the actions (done, drop,
 // delete...) are one click each. In both, the outline jumps to a heading and the references pane (toggled) lists
 // what the item mentions and what mentions it. The desktop GUI's item_view.py.
-import { CLOSED, CliError, STATUSES, TYPES, rankable, tracker } from "./api.js";
+import { CLOSED, CliError, STATUSES, TYPES, rankable, session, tracker } from "./api.js";
 import { addSection, ask, history, warn } from "./dialogs.js";
 import { escape, show } from "./markdown.js";
 
@@ -168,6 +168,7 @@ export class ItemView {
 
   // Switch modes; leaving edit mode with an unsaved body asks first, and cancelling stays.
   async toggleMode() {
+    if (!this.editing && !session.canWrite) return;  // a read-only key never edits
     if (this.editing && !await this.confirmLeave()) return;
     this.editing = !this.editing;
     await this.fill();

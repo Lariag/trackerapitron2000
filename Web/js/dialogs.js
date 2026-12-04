@@ -1,6 +1,6 @@
 // The dialogs, as the desktop GUI has them: a question with buttons, quick add (Enter creates), add section, history
 // (versions with the old bodies), the report; and the login.
-import { CliError, TYPES, tracker } from "./api.js";
+import { CliError, TYPES, fileStamp, saveFile, session, tracker } from "./api.js";
 import { escape, show } from "./markdown.js";
 
 const $ = id => document.getElementById(id);
@@ -138,13 +138,23 @@ async function showVersion(itemId, version, li) {
   }
 }
 
+// The report shown, as a markdown file: a heading with the project and the time, then the text as it is shown.
+$("report-download").addEventListener("click", () => {
+  const text = $("report-text").textContent;
+  const fence = "```";
+  const markdown = `# Report: ${session.project}\n\n${new Date().toLocaleString()}\n\n${fence}text\n${text}\n${fence}\n`;
+  saveFile(new Blob([markdown], { type: "text/markdown" }), `tracker_report_${session.project}_${fileStamp()}.md`);
+});
+
 // The statistics of `track report` as plain text, one section after another.
 export async function report() {
   const text = $("report-text");
   text.textContent = "Loading...";
+  $("report-download").disabled = true;
   const shown = modal($("report-dialog"));
   try {
     text.textContent = reportText(await tracker.report());
+    $("report-download").disabled = false;
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
     text.textContent = error.message;

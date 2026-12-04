@@ -16,6 +16,7 @@
     <button id="back" title="Back (Alt+Left, the mouse's back button)">&#9664; Back</button>
     <button id="forward" title="Forward (Alt+Right)">Forward &#9654;</button>
     <span id="brand">Trackertron2000</span>
+    <span id="read-only-badge" class="badge" title="This key can only read" hidden>read only</span>
     <span class="grow"></span>
     <div id="user-menu">
       <button id="user-button" title="Account"><span class="avatar"><img id="avatar-picture" alt="" hidden><span id="avatar-letter">?</span></span><span id="user-label"></span></button>
@@ -40,6 +41,7 @@
         <span class="grow"></span>
         <button id="new" title="New item">+ New</button>
         <button id="export" title="Every item as markdown files, downloaded as a zip">Export</button>
+        <button id="download-db" title="The project's database file (tracker.db), downloaded">Download DB</button>
         <button id="report" title="The statistics: totals, completion times, questions, top lists">Report</button>
       </div>
       <div id="table-box" tabindex="0">
@@ -159,7 +161,7 @@
   </dialog>
 
   <dialog id="report-dialog" class="big">
-    <div class="dialog-head"><h2>Report</h2><span class="grow"></span><button data-close>Close</button></div>
+    <div class="dialog-head"><h2>Report</h2><span class="grow"></span><button id="report-download" title="The report as a markdown file">Download</button><button data-close>Close</button></div>
     <pre id="report-text" class="mono"></pre>
   </dialog>
 

@@ -9,6 +9,12 @@ public sealed class CommandLine
 {
     /// <summary>The options that name a file to read, and the <c>set</c> assignment that does (<c>body=@PATH</c>).</summary>
     public static readonly string[] FileOptions = ["--file", "--body-file", "--set-file", "--old-file", "--new-file"];
+
+    /// <summary>The tracker commands that only read. Any other command writes (an unknown one too: a read-only key is
+    /// refused rather than let through a command this list does not know); `section` reads unless it sets.</summary>
+    private static readonly string[] ReadCommands =
+        ["guide", "next", "list", "refs", "show", "history", "sections", "section", "questions", "subjects", "users",
+         "report", "export", "download", "whoami"];
     private const string BodyFromFile = "body=@";
 
     public string? User { get; private set; }
@@ -19,6 +25,11 @@ public sealed class CommandLine
     public List<string> Rest { get; } = [];
     /// <summary>Why the server refuses this command line; null when it does not.</summary>
     public string? Error { get; private set; }
+
+    /// <summary>Whether this command line changes the tracker: what a read-only key may not run.</summary>
+    public bool Writes => Command is null || !ReadCommands.Contains(Command)
+                          || (Command == "section" && Rest.Any(arg => arg is "--set" or "--set-file"
+                                                                       || arg.StartsWith("--set=") || arg.StartsWith("--set-file=")));
 
     public static CommandLine Parse(IReadOnlyList<string> args)
     {

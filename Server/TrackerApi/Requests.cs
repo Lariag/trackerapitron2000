@@ -15,7 +15,7 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
 {
     private const string NotAllowed = "not allowed";
 
-    private sealed record Admission(CommandLine Line, string Project, string User);
+    private sealed record Admission(CommandLine Line, string Project, string User, bool CanWrite);
 
     /// <summary>Run a tracker command on the project and give back what it printed and its exit code.</summary>
     public async Task<IResult> Track(TrackRequest request, string? key)
@@ -25,6 +25,8 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
         if (admission is null)
             return Log(request, null, refusal!, clock);
         var line = admission.Line;
+        if (line.Writes && !admission.CanWrite)
+            return Log(request, admission, Refuse(403, "not allowed: this key can only read"), clock);
         if (line.Command == "export")
             return Log(request, admission, Refuse(400, "export runs through the client, which brings its files back"), clock);
         var result = await runner.Locked(admission.Project, async token =>
@@ -98,14 +100,15 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
         return Log(request, admission, reply, clock, result.ExitCode);
     }
 
-    /// <summary>Who the key and the user are: the user's name as the keys file spells it and the key's project.</summary>
+    /// <summary>Who the key and the user are: the user's name as the keys file spells it, the key's project, and whether
+    /// it may write (a read-only key: the web GUI shows itself read-only).</summary>
     public IResult WhoAmI(TrackRequest request, string? key)
     {
         var clock = Stopwatch.StartNew();
         var (admission, refusal) = Admit(request, key);
         if (admission is null)
             return Log(request, null, refusal!, clock);
-        return Log(request, admission, Results.Json(new { user = admission.User, project = admission.Project }), clock, 0);
+        return Log(request, admission, Results.Json(new { user = admission.User, project = admission.Project, write = admission.CanWrite }), clock, 0);
     }
 
     // Who may run this: a user named once in the command line, and a key that is that user's, for the project asked
@@ -119,7 +122,7 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
         var found = project is null || KeyRing.ProjectName().IsMatch(project) ? keys.Authenticate(key, project, line.User!) : null;
         if (found is not { } user)
             return (null, Refuse(401, NotAllowed));
-        return (new Admission(line, user.Project, user.Name), null);
+        return (new Admission(line, user.Project, user.Name, user.CanWrite), null);
     }
 
     private TrackResult TimedOut() => TrackResult.Refused($"timed out after {settings.TimeoutSeconds} s");

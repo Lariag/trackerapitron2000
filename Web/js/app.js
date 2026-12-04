@@ -73,6 +73,7 @@ function updateNavigation() {
 
 // Alt+Up/Down: one step in the item's ranked list (an unranked item enters it at the end).
 async function moveRank(itemId, delta) {
+  if (!session.canWrite) return;
   const row = list.rows.find(r => r.item_id === itemId);
   if (!row || !rankable(row)) return;
   // Its list: the children of its parent, or the top level.
@@ -90,6 +91,7 @@ async function moveRank(itemId, delta) {
 }
 
 async function newItem() {
+  if (!session.canWrite) return;
   const values = await quickAdd(list.subjects, view.item?.type ?? "feature");
   if (!values) return;
   let itemId;
@@ -153,14 +155,16 @@ document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open]")) return;
   const key = event.key.toLowerCase(), ctrl = event.ctrlKey || event.metaKey;
   const actions = {
+    // In the search box already, Ctrl+F is the browser's own find (to look inside the item shown).
     "ctrl+f": () => list.focusSearch(),
-    "ctrl+s": () => view.saveBody(),
+    "ctrl+s": () => session.canWrite && view.saveBody(),
     "ctrl+e": () => view.item && view.toggleMode(),
-    "ctrl+shift+d": () => view.close("done"),
+    "ctrl+shift+d": () => session.canWrite && view.close("done"),
     "ctrl+r": () => view.reload(),
     "f5": () => list.refresh(),
   };
   const name = `${ctrl ? "ctrl+" : ""}${event.shiftKey ? "shift+" : ""}${key}`;
+  if (name === "ctrl+f" && document.activeElement === $("search")) return;
   if (actions[name]) {
     event.preventDefault();
     actions[name]();
@@ -174,6 +178,20 @@ $("to-list").addEventListener("click", () => showItemScreen(false));
 $("forward").addEventListener("click", () => history.forward());
 $("new").addEventListener("click", newItem);
 $("export").addEventListener("click", exportAll);
+$("download-db").addEventListener("click", async () => {
+  status("Downloading the database...", 60000);
+  try {
+    await tracker.download();
+    status("Downloaded: the database is in your downloads", 8000);
+  } catch (error) {
+    if (!(error instanceof CliError)) throw error;
+    status(error.message);
+    await warn("Download", error.message);
+  }
+});
+// No form is ever sent by the browser itself: each is handled by its own code, and one without a handler yet
+// (a dialog not opened) must not reload the page.
+document.addEventListener("submit", event => event.preventDefault());
 $("report").addEventListener("click", report);
 $("user-button").addEventListener("click", event => {
   event.stopPropagation();
@@ -249,7 +267,11 @@ async function start(message = "") {
   if (!ready) await login(check, message);
   $("user-label").textContent = session.user;
   showAvatar();
-  $("user-who").textContent = `${session.user} · ${session.project}` + (session.email ? `\n${session.email}` : "");
+  $("user-who").textContent = `${session.user} · ${session.project}${session.canWrite ? "" : " · read only"}`
+    + (session.email ? `\n${session.email}` : "");
+  // A read-only key: every writing control hidden (the server refuses a write anyway).
+  document.body.classList.toggle("read-only", !session.canWrite);
+  $("read-only-badge").hidden = session.canWrite;
   document.title = `${APP_NAME} — ${session.user} · ${session.project}`;
   $("statusbar").textContent = restingStatus();
   await list.refresh();

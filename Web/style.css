@@ -18,7 +18,9 @@ body {
   display: flex; flex-direction: column; overflow: hidden;
 }
 [hidden] { display: none !important; }
-.mono, pre, code, textarea.mono { font-family: Consolas, monospace; }
+/* A size of their own: a font list ending in `monospace` makes some browsers (Firefox) use their larger monospace size. */
+.mono, pre, code, textarea.mono { font-family: Consolas, monospace; font-size: 13px; }
+.rendered code { font-size: 12px; }
 .muted { color: var(--muted); }
 .big { font-size: 18px; }
 .grow { flex: 1; }
@@ -147,7 +149,9 @@ dialog.big { width: min(1100px, 92vw); height: min(780px, 88vh); }
 dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
 .dialog-head { display: flex; align-items: center; gap: 6px; }
 .dialog-split { flex: 1; display: flex; gap: 8px; min-height: 0; }
-#history-versions { flex: 0 0 42%; }
+#history-versions { flex: 0 0 42%; font-size: 12px; }
+#history-view h1 { font-size: 18px; }
+#report-text { font-size: 12px; }
 #history-view { flex: 1; }
 #report-text { flex: 1; margin: 0; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
 
@@ -214,11 +218,17 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   #notes-box { flex: none !important; padding-top: 0; }
   #note-row textarea { flex: 1 0 100%; }
   #note-row button { margin-left: auto; }
-  dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 12px 12px 0 0; }
-  dialog.big { width: 100vw; height: 92dvh; }
+  /* Centred in the visible screen (dvh: without the browser's own bars, which would hide a dialog's bottom), and
+     scrolling when it does not fit (a keyboard open). */
+  dialog { width: calc(100vw - 16px); max-width: none; max-height: calc(100dvh - 16px); margin: auto; overflow: auto; }
+  dialog.big { height: calc(100dvh - 16px); }
   .form, .form.wide { min-width: 0; }
   .dialog-split { flex-direction: column; }
   #history-versions { flex: 0 0 35%; }
   #user-label, #brand { display: none; }
 }
 #user-who { white-space: pre-line; }
+
+/* Read-only mode (a key with R): the writing controls are gone; reading, history, report, export and download stay. */
+body.read-only :is(#edit-toggle, #done, #drop, #delete, #restore, #add-section, #new, #note-row, #editor-box) { display: none !important; }
+.badge { font-size: 11px; color: var(--postponed); border: 1px solid var(--postponed); border-radius: 10px; padding: 1px 8px; }

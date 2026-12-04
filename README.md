@@ -33,8 +33,8 @@ A project whose tracker folder already works locally (`Tracker\track.bat`, `Trac
 3. **The keys**: in the server's `DATA_DIR/keys.txt`, one line per name on that project (a key may be shared by
    several names; see "Keys and projects"):
    ```
-   KEY_FOR_LARA   PROJECT  Lara
-   KEY_FOR_CLAUDE PROJECT  Claude Opus 5.5
+   KEY_FOR_LARA   W  PROJECT  Lara
+   KEY_FOR_CLAUDE W  PROJECT  Claude Opus 5.5
    ```
    Saved, it applies at once.
 4. **The client in the project**: `python Client/install.py PATH_TO_THE_PROJECT/Tracker`, then fill in
@@ -90,11 +90,14 @@ Paste it into the agent's instructions file in place of (or next to) the tracker
 The server's `keys.txt` (in its data folder, written by hand) has one line per access:
 
 ```
-KEY PROJECT NAME
+KEY PERMISSION PROJECT NAME
 ```
 
-The key and the project have no spaces (a project is letters, digits, `-` and `_`); the name is the rest of the
-line and may have spaces (`Claude Opus 5.5`). A request runs only when its key, its project and the `--user` of its
+The key and the project have no spaces (a project is letters, digits, `-` and `_`); the permission is one letter,
+`W` (read and write) or `R` (read only), in either case; the name is the rest of the line and may have spaces
+(`Claude Opus 5.5`). A line without a `W` or `R` is skipped and logged. A read-only key runs every reading command
+(`export` and `download` too) and is refused every write; the web GUI then shows itself read-only. The server
+enforces it: nothing changes in a project's tracker folder. A request runs only when its key, its project and the `--user` of its
 command match one line (names ignoring case; the tracker records the name as the line spells it). The same name
 can have several lines, one per project, each with its own key. A key can also be shared by several names of the
 same project, if you choose: whoever holds it can then write as any of them. A key already used for another project,
