@@ -50,7 +50,19 @@ export class ItemList {
     this.statusChips = new Map(STATUSES.map(name => [name, this.chip(name)]));
 
     let timer = null;
-    $("search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => this.runSearch(), 250); });
+    $("search").addEventListener("input", () => {
+      $("search-clear").hidden = !$("search").value;
+      clearTimeout(timer);
+      timer = setTimeout(() => this.runSearch(), 250);
+    });
+    // The red cross at the search box's end: clears it, and the list shows everything the other filters let through.
+    $("search-clear").addEventListener("click", () => {
+      clearTimeout(timer);
+      $("search").value = "";
+      $("search-clear").hidden = true;
+      $("search").focus();
+      this.runSearch();
+    });
     $("subject-filter").addEventListener("change", () => this.applyFilters());
     for (const id of ["order", "only-questions", "show-closed"]) {
       $(id).addEventListener("click", () => { $(id).classList.toggle("checked"); this.applyFilters(); });
@@ -163,6 +175,7 @@ export class ItemList {
 
   clearFilters() {
     $("search").value = "";
+    $("search-clear").hidden = true;
     this.searchIds = null;
     for (const chip of [...this.typeChips.values(), ...this.statusChips.values()]) {
       chip.classList.remove("checked");

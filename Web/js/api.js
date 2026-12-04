@@ -22,8 +22,13 @@ const STORE_KEY = "tracker.login";
 // The login: where it is kept (remembered: this browser's local storage; else this tab's session storage).
 // The email is only for the user's Gravatar picture: it is kept with the login and never sent to the server.
 export const session = {
-  // canWrite: whether the server lets this key write (a read-only key: the page shows itself read-only).
-  user: null, key: null, email: "", project: null, canWrite: false,
+  // keyCanWrite: whether the server lets this key write. canWrite: whether this page may write, which also needs the
+  // browser's own read-only switch off (READ_ONLY_KEY: kept until switched off; the server is not told).
+  user: null, key: null, email: "", project: null, keyCanWrite: false,
+  READ_ONLY_KEY: "tracker.readOnly",
+  get readOnlyHere() { return localStorage.getItem(this.READ_ONLY_KEY) === "true"; },
+  set readOnlyHere(on) { localStorage.setItem(this.READ_ONLY_KEY, String(on)); },
+  get canWrite() { return this.keyCanWrite && !this.readOnlyHere; },
 
   load() {
     const saved = localStorage.getItem(STORE_KEY) ?? sessionStorage.getItem(STORE_KEY);
@@ -78,7 +83,7 @@ export async function whoAmI() {
   const who = await post("/whoami", ["whoami"]);
   session.user = who.user;
   session.project = who.project;
-  session.canWrite = Boolean(who.write);
+  session.keyCanWrite = Boolean(who.write);
   return who;
 }
 
@@ -153,6 +158,12 @@ export const tracker = {
   async export() {
     const response = await post("/export", ["export"], { raw: true });
     await saveFile(response, `tracker_export_${session.project}_${fileStamp()}.zip`);
+  },
+  // The project's own icon (SVG text), asked with the key like any request: never in an address.
+  async favicon() {
+    const response = await post("/favicon", ["favicon"], { raw: true });
+    if (!(response instanceof Response)) throw new CliError("the server sent no icon");
+    return response.text();
   },
   // The project's database file, as the server has it, saved in the browser's downloads.
   async download() {

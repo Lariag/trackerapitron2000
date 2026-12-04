@@ -19,6 +19,9 @@ Index:
   third; names ignoring case and stored as the keys file spells them; a key changed in the file applies
   at once
 - permissions: a read-only key runs every read (export and download too) and is refused every write
+- favicon: asked with the key (none: refused); a project's own icon made on the first request, kept in the data's
+  cache folder (never the project's), its slices from the project's items; made again after an add or a delete only
+  when old enough; a project not initialized gets the default icon; a read-only key gets it too
 - refusals: raw export, server paths in file arguments, an out-of-range file, no user, two users, a shortened
   option, `--dir` ignored; init: an existing project, a registered new one (created, in its language), an
   unregistered one, a name that is a path; any other command on a project not initialized
@@ -31,6 +34,7 @@ Index:
 """
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -66,6 +70,9 @@ KEYS_TEXT = "# the test keys\n   # an indented comment: ignored too\n" + "\n".jo
     "only-two W Small\n"              # a malformed line: skipped
     "#comment-key W Small Lara\n"     # a comment, even shaped like a line: never a key
     "\n")
+# The least time between two regenerations of a project's icon, for the test server: one minute, so an add right after
+# the first icon is made is held back, while a test can still wait for one by making the icon old.
+FAVICON_MINUTES = 1
 DATE = re.compile(r"\d{4}-\d\d-\d\d( \d\d:\d\d)?")
 
 
@@ -148,7 +155,8 @@ class RemoteTrackerTest(unittest.TestCase):
         cls.server_log = open(os.path.join(cls.temp, "server.log"), "w", encoding="utf-8")
         cls.server = subprocess.Popen(
             ["dotnet", SERVER_DLL, "--urls", cls.url, f"--Tracker:DataDir={cls.data}",
-             f"--Tracker:TrackerDir={TRACKER_HOME}", f"--Tracker:Python={PYTHON}"],
+             f"--Tracker:TrackerDir={TRACKER_HOME}", f"--Tracker:Python={PYTHON}",
+             f"--Tracker:FaviconMinutes={FAVICON_MINUTES}"],
             cwd=os.path.dirname(SERVER_DLL), stdout=cls.server_log, stderr=subprocess.STDOUT)
         for _ in range(150):
             try:
@@ -361,6 +369,67 @@ class RemoteTrackerTest(unittest.TestCase):
                      ("dump",), ("init", "--language", "en"), ("nonsense",)):
             self.assertEqual(send(*args), (403, {"exit_code": 1, "stdout": "", "stderr": "track: not allowed: this key can only read\n"}), args)
         self.assertEqual(self.remote("Small", "--json", "show", "1")[1], before)
+
+    # --- favicon ---
+
+    def icon(self, project="Small", user="Lara", key=None):
+        request = urllib.request.Request(self.url + "/favicon", json.dumps({"args": ["--user", user, "favicon"]}).encode(),
+                                         {"Content-Type": "application/json",
+                                          "Authorization": f"Bearer {key or KEYS[project, user]}"})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            self.assertEqual(response.headers.get("Content-Type"), "image/svg+xml")
+            return response.read().decode("utf-8")
+
+    # The icon's slices: (colour, size in degrees), clockwise, from its SVG's arcs.
+    def slices(self, svg):
+        found = []
+        for color, x0, y0, x1, y1 in re.findall(r'fill="(#\w+)" d="M ([\d.]+) ([\d.]+) A [\d. ]+ \d 1 ([\d.]+) ([\d.]+)', svg):
+            a0 = math.degrees(math.atan2(float(y0) - 50, float(x0) - 50))
+            a1 = math.degrees(math.atan2(float(y1) - 50, float(x1) - 50))
+            found.append((color, round((a1 - a0) % 360)))
+        return found
+
+    def test_favicon(self):
+        self.assertEqual(self.raw({"args": ["--user", "Lara", "favicon"]}, None, "/favicon")[0], 401)
+        cached = os.path.join(self.data, "cache", "Small", "favicon.svg")
+        # Small has features only: one slice, all of the ring, made now and kept in the cache.
+        if os.path.exists(cached):
+            os.remove(cached)
+        svg = self.icon()
+        self.assertTrue(os.path.isfile(cached))
+        self.assertFalse(os.path.exists(os.path.join(self.data, "projects", "Small", "favicon.svg")))
+        self.assertEqual((svg.count("<path"), 'fill="#4f8cff"' in svg), (1, True))  # a single feature slice, whole
+        self.assertEqual(self.icon(user="Reader", key="reader-small-1"), svg)  # a read-only key gets it as well
+        # An add while the icon is new: held back.
+        self.assertEqual(self.remote("Small", "add", "bug", "A bug for the icon")[0], 0)
+        time.sleep(3)
+        self.assertEqual(self.icon(), svg)
+        # Made old enough, the next add (or delete) makes it again, in the background: a bug slice appears.
+        def aged_then(*command):
+            old = time.time() - (FAVICON_MINUTES * 60 + 5)
+            os.utime(cached, (old, old))
+            self.assertEqual(self.remote("Small", *command)[0], 0)
+            for _ in range(100):
+                if os.path.getmtime(cached) > old + 1:
+                    return self.icon()
+                time.sleep(0.2)
+            self.fail(f"the icon was not made again after {command}")
+        colors = [color for color, _ in self.slices(aged_then("add", "bug", "Another bug"))]
+        self.assertIn("#ff5f6d", colors)  # the bug colour
+        bugs = [row["item_id"] for row in json.loads(self.remote("Small", "--json", "list")[1]) if row["type"] == "bug"]
+        for item in bugs[:-1]:
+            self.assertEqual(self.remote("Small", "delete", str(item))[0], 0)
+        before = self.slices(self.icon())
+        after = self.slices(aged_then("delete", str(bugs[-1])))
+        self.assertNotEqual(after, before)
+        self.assertNotIn("#ff5f6d", [color for color, _ in after])  # no bug left
+        # A project not initialized: the default icon.
+        default = open(os.path.join(REPO, "Web", "favicon.svg"), encoding="utf-8").read()
+        status, _ = self.raw({"project": "Nope", "args": ["--user", "Lara", "list"]}, KEYS["Small", "Lara"])
+        self.assertEqual(status, 401)
+        fresh = os.path.join(self.data, "projects", "Fresh")
+        if not os.path.exists(fresh):
+            self.assertEqual(self.icon("Fresh"), default)
 
     # --- refusals ---
 

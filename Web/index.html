@@ -6,7 +6,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Trackertron2000</title>
+  <!-- The icon: made by Misc/favicon.py from the theme's colours (run it again after changing them). -->
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="favicon-180.png">
   <link rel="stylesheet" href="style.css">
+  <script src="js/prefs.js"></script>
   <script src="vendor/marked.umd.js"></script>
   <script src="vendor/purify.min.js"></script>
   <script type="module" src="js/app.js"></script>
@@ -15,13 +20,21 @@
   <header id="toolbar">
     <button id="back" title="Back (Alt+Left, the mouse's back button)">&#9664; Back</button>
     <button id="forward" title="Forward (Alt+Right)">Forward &#9654;</button>
-    <span id="brand">Trackertron2000</span>
+    <span id="brand"><img id="brand-icon" src="favicon.svg" alt="">Trackertron2000</span>
     <span id="read-only-badge" class="badge" title="This key can only read" hidden>read only</span>
     <span class="grow"></span>
     <div id="user-menu">
       <button id="user-button" title="Account"><span class="avatar"><img id="avatar-picture" alt="" hidden><span id="avatar-letter">?</span></span><span id="user-label"></span></button>
       <div id="user-popup" class="menu" hidden>
         <div id="user-who" class="muted"></div>
+        <button id="theme-toggle" title="Switch between the light and the dark theme (remembered in this browser)"></button>
+        <label class="menu-row">Text size
+          <select id="text-size">
+            <option value="small">Small</option><option value="normal">Normal</option>
+            <option value="large">Large</option><option value="larger">Larger</option>
+          </select></label>
+        <label class="menu-row check" title="Nothing can be changed from this browser until switched off (the server is not told)">
+          <input id="read-only-toggle" type="checkbox"> Read only</label>
         <button id="logout">Log out</button>
       </div>
     </div>
@@ -30,7 +43,10 @@
   <main id="split">
     <!-- The list: search, chips, filters and the table. -->
     <section id="list-pane" class="pane">
-      <input id="search" type="search" placeholder="Search: every word must appear in title, subject, body or notes  (Ctrl+F)">
+      <div class="with-button">
+        <input id="search" type="search" placeholder="Search: every word must appear in title, subject, body or notes  (Ctrl+F)">
+        <button id="search-clear" class="inside clear" title="Clear the search" hidden>&#10005;</button>
+      </div>
       <div id="chips" class="row"></div>
       <div class="row">
         <select id="subject-filter"></select>
@@ -118,7 +134,10 @@
     <form id="login-form" class="form">
       <h2>Trackertron2000</h2>
       <label>User <input id="login-user" autocomplete="username" required></label>
-      <label>Key <input id="login-key" type="password" autocomplete="current-password" required></label>
+      <label>Key <span class="with-button">
+        <input id="login-key" type="password" autocomplete="current-password" required>
+        <button id="key-eye" type="button" class="inside" title="Show the key" aria-label="Show the key">&#128065;</button>
+      </span></label>
       <label>Email <span class="hint">optional, only for your Gravatar picture; kept in this browser, never sent to the server</span>
         <input id="login-email" type="email" autocomplete="email"></label>
       <label class="check"><input id="login-remember" type="checkbox" checked> Remember me on this browser</label>

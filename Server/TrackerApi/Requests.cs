@@ -11,7 +11,8 @@ public sealed record TrackRequest(string? Project, List<string>? Args, string? S
 
 /// <summary>The three things a client can ask (run a command, download the database, export it) and the checks every
 /// one goes through first: a user in the command line, and a key that opens this project for this user.</summary>
-public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner runner, ILogger<Requests> logger)
+public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner runner, Favicons favicons,
+                             ILogger<Requests> logger)
 {
     private const string NotAllowed = "not allowed";
 
@@ -52,7 +53,23 @@ public sealed class Requests(TrackerSettings settings, KeyRing keys, TrackRunner
                 temp.Delete(recursive: true);
             }
         }, TimedOut);
+        // Items added or removed: the project's icon may be out of date (made again at most every few minutes).
+        if (result.ExitCode == 0 && Favicons.ChangingCommands.Contains(line.Command))
+            favicons.Changed(admission.Project, admission.User);
         return Log(request, admission, Reply(result), clock, result.ExitCode);
+    }
+
+    /// <summary>The project's own icon (SVG), asked with the key like any request so it never shows in an address; the
+    /// default icon when the project has none (no items yet, or it could not be made).</summary>
+    public async Task<IResult> Favicon(TrackRequest request, string? key)
+    {
+        var clock = Stopwatch.StartNew();
+        var (admission, refusal) = Admit(request, key);
+        if (admission is null)
+            return Log(request, null, refusal!, clock);
+        var svg = Directory.Exists(runner.ProjectDir(admission.Project)) ? await favicons.Get(admission.Project, admission.User) : null;
+        svg ??= await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "wwwroot", "favicon.svg"));
+        return Log(request, admission, Results.Content(svg, "image/svg+xml"), clock, 0);
     }
 
     /// <summary>The project's database file, copied while no command runs on it.</summary>

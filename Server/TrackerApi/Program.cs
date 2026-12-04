@@ -11,6 +11,7 @@ Directory.CreateDirectory(settings.ProjectsDir);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(services => new KeyRing(settings.KeysFile, services.GetRequiredService<ILogger<KeyRing>>()));
 builder.Services.AddSingleton<TrackRunner>();
+builder.Services.AddSingleton<Favicons>();
 builder.Services.AddSingleton<Requests>();
 // Replies compressed: a list with every note's text is a few MB of JSON, a fraction of that compressed. The page and
 // the API share one origin and the key is no cookie, so compressing over HTTPS gives nothing away.
@@ -43,6 +44,7 @@ app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = file => file.Cont
 app.MapGet("/health", () => Results.Text("up"));
 app.MapPost("/whoami", (TrackRequest request, HttpRequest http, Requests requests) => requests.WhoAmI(request, Bearer(http)));
 app.MapPost("/track", (TrackRequest request, HttpRequest http, Requests requests) => requests.Track(request, Bearer(http)));
+app.MapPost("/favicon", (TrackRequest request, HttpRequest http, Requests requests) => requests.Favicon(request, Bearer(http)));
 app.MapPost("/download", (TrackRequest request, HttpRequest http, Requests requests) => requests.Download(request, Bearer(http)));
 app.MapPost("/export", (TrackRequest request, HttpRequest http, Requests requests) => requests.Export(request, Bearer(http)));
 app.Run();

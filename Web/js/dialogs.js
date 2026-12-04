@@ -162,6 +162,14 @@ export async function report() {
   await shown;
 }
 
+// The eye at the key field's end: the key shown as typed, or hidden (the default; hidden again at every login).
+function showKey(shown) {
+  $("login-key").type = shown ? "text" : "password";
+  $("key-eye").classList.toggle("shown", shown);
+  $("key-eye").title = $("key-eye").ariaLabel = shown ? "Hide the key" : "Show the key";
+}
+$("key-eye").addEventListener("click", () => showKey($("login-key").type === "password"));
+
 // The login: user, key, an optional email (for the Gravatar picture only) and whether to remember them here;
 // `check(user, key, email, remember)` resolves with an error message to show (the dialog stays) or null (it closes).
 export function login(check, message = "") {
@@ -169,6 +177,7 @@ export function login(check, message = "") {
   error.textContent = message;
   error.hidden = !message;
   $("login-key").value = "";
+  showKey(false);
   $("login-form").onsubmit = async event => {
     event.preventDefault();
     const problem = await check($("login-user").value.trim(), $("login-key").value.trim(), $("login-email").value.trim(),

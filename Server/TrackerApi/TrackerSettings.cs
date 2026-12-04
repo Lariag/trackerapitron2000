@@ -17,9 +17,17 @@ public sealed class TrackerSettings
     /// <summary>The longest a request may take, waiting for its project included; then its command is killed.</summary>
     public int TimeoutSeconds { get; set; } = 30;
 
+    /// <summary>The least time between two regenerations of a project's icon, in minutes.</summary>
+    public double FaviconMinutes { get; set; } = 10;
+
     public string KeysFile => Path.Combine(DataDir, "keys.txt");
     public string ProjectsDir => Path.Combine(DataDir, "projects");
     public string TrackScript => Path.Combine(TrackerDir, "Tracker", "track.py");
+    /// <summary>Where each project's icon is kept: generated, never part of a project's tracker.</summary>
+    public string CacheDir => Path.Combine(DataDir, "cache");
+    /// <summary>The icon generator and the style sheet it reads the colours from, both published with the server.</summary>
+    public static string FaviconScript => Path.Combine(AppContext.BaseDirectory, "Misc", "favicon.py");
+    public static string StyleSheet => Path.Combine(AppContext.BaseDirectory, "wwwroot", "style.css");
 
     // Refuse to start with a configuration that cannot work, saying which setting is wrong.
     public void Validate()

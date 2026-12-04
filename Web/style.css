@@ -13,6 +13,9 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* The text size: the whole page zoomed (prefs.js sets --zoom); a percentage height is not zoomed, so it still fills the
+   window. */
+body { zoom: var(--zoom, 1); }
 body {
   background: var(--bg); color: var(--text); font: 13px "Segoe UI", sans-serif;
   display: flex; flex-direction: column; overflow: hidden;
@@ -232,3 +235,39 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
 /* Read-only mode (a key with R): the writing controls are gone; reading, history, report, export and download stay. */
 body.read-only :is(#edit-toggle, #done, #drop, #delete, #restore, #add-section, #new, #note-row, #editor-box) { display: none !important; }
 .badge { font-size: 11px; color: var(--postponed); border: 1px solid var(--postponed); border-radius: 10px; padding: 1px 8px; }
+
+/* The light theme (picked in the user menu, or the browser's): the same colours for types and statuses, a light
+   surface. The first :root block above stays the default, which Misc/favicon.py reads. */
+:root[data-theme="light"] {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --panel-alt: #e9ecf1;
+  --border: #d3d8e0;
+  --text: #1d2027;
+  --muted: #6a7180;
+  --open: var(--text); --draft: var(--muted);
+  color-scheme: light;
+}
+:root { color-scheme: dark; }
+:root[data-theme="light"] dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
+
+/* The icon next to the name in the header. */
+#brand { display: inline-flex; align-items: center; gap: 6px; }
+/* As tall as the toolbar's buttons: it nearly fills the bar from top to bottom. */
+#brand-icon { width: 28px; height: 28px; }
+@media (pointer: coarse) { #brand-icon { width: 38px; height: 38px; } }
+
+/* The user menu's rows. */
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.menu-row.check { justify-content: flex-start; }
+
+/* A field with a button inside it, at its right end: the search's clear button, the key's eye. */
+.with-button { position: relative; display: flex; }
+.with-button > input { flex: 1; min-width: 0; padding-right: 32px; }
+button.inside { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); padding: 0 6px; min-height: 0;
+                background: none; border: none; line-height: 1; }
+button.inside:hover:not(:disabled) { border: none; opacity: 0.75; }
+button.clear { color: var(--bug); font-size: 14px; font-weight: 700; }
+#search::-webkit-search-cancel-button { display: none; }
+button.inside#key-eye { opacity: 0.55; font-size: 15px; }
+button.inside#key-eye.shown { opacity: 1; }

@@ -200,6 +200,64 @@ $("user-button").addEventListener("click", event => {
 document.addEventListener("click", event => {
   if (!$("user-menu").contains(event.target)) $("user-popup").hidden = true;
 });
+// --- the user menu's preferences: theme, text size, read only (all kept in this browser) ---
+
+// The theme button names the theme it switches to.
+function showThemeButton() {
+  $("theme-toggle").textContent = window.trackerPrefs.theme() === "light" ? "☾  Dark mode" : "☀  Light mode";
+}
+$("theme-toggle").addEventListener("click", () => {
+  window.trackerPrefs.setTheme(window.trackerPrefs.theme() === "light" ? "dark" : "light");
+  showThemeButton();
+});
+showThemeButton();
+$("text-size").value = window.trackerPrefs.size();
+$("text-size").addEventListener("change", () => window.trackerPrefs.setSize($("text-size").value));
+
+// Whether this page may write: the key's permission and this browser's read-only switch. Read only, every writing
+// control is hidden (the server refuses a write anyway, for a read-only key), and an item being edited is left.
+async function applyAccess() {
+  const toggle = $("read-only-toggle");
+  toggle.checked = !session.canWrite;
+  toggle.disabled = !session.keyCanWrite;  // a read-only key: read only whatever the switch says
+  toggle.parentElement.title = session.keyCanWrite
+    ? "Nothing can be changed from this browser until switched off (the server is not told)"
+    : "This key can only read";
+  $("user-who").textContent = `${session.user} · ${session.project}${session.canWrite ? "" : " · read only"}`
+    + (session.email ? `\n${session.email}` : "");
+  document.body.classList.toggle("read-only", !session.canWrite);
+  $("read-only-badge").hidden = session.canWrite;
+  if (!session.canWrite && view.editing) {
+    view.editing = false;
+    await view.fill();
+  }
+}
+$("read-only-toggle").addEventListener("change", async () => {
+  // Switching it on while an item's body is unsaved asks first; cancelling leaves it off.
+  if ($("read-only-toggle").checked && !await view.confirmLeave()) {
+    $("read-only-toggle").checked = false;
+    return;
+  }
+  session.readOnlyHere = $("read-only-toggle").checked;
+  await applyAccess();
+});
+
+// The project's own icon, in the browser's tab and next to the name in the header, once logged in (before, the
+// default one). Asked with the key; shown from memory (a data address), so the key never goes into an address.
+async function showProjectIcon() {
+  let svg;
+  try {
+    svg = await tracker.favicon();
+  } catch (error) {
+    if (!(error instanceof CliError)) throw error;
+    return;  // the default icon stays
+  }
+  const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  $("brand-icon").src = url;
+  for (const link of document.querySelectorAll('link[rel="icon"]')) link.remove();
+  document.head.append(Object.assign(document.createElement("link"), { rel: "icon", type: "image/svg+xml", href: url }));
+}
+
 // Log out: this browser forgets the user and the key (an unsaved body is offered first).
 $("logout").addEventListener("click", async () => {
   if (!await view.confirmLeave()) return;
@@ -267,11 +325,8 @@ async function start(message = "") {
   if (!ready) await login(check, message);
   $("user-label").textContent = session.user;
   showAvatar();
-  $("user-who").textContent = `${session.user} · ${session.project}${session.canWrite ? "" : " · read only"}`
-    + (session.email ? `\n${session.email}` : "");
-  // A read-only key: every writing control hidden (the server refuses a write anyway).
-  document.body.classList.toggle("read-only", !session.canWrite);
-  $("read-only-badge").hidden = session.canWrite;
+  await applyAccess();
+  showProjectIcon();
   document.title = `${APP_NAME} — ${session.user} · ${session.project}`;
   $("statusbar").textContent = restingStatus();
   await list.refresh();

@@ -14,7 +14,7 @@ public sealed class CommandLine
     /// refused rather than let through a command this list does not know); `section` reads unless it sets.</summary>
     private static readonly string[] ReadCommands =
         ["guide", "next", "list", "refs", "show", "history", "sections", "section", "questions", "subjects", "users",
-         "report", "export", "download", "whoami"];
+         "report", "export", "download", "whoami", "favicon"];
     private const string BodyFromFile = "body=@";
 
     public string? User { get; private set; }

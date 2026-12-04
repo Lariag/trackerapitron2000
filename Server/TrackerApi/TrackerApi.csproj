@@ -11,6 +11,8 @@
   <!-- The web GUI (the repository's Web/ folder) is served as the site's root: published as wwwroot. -->
   <ItemGroup>
     <Content Include="..\..\Web\**\*" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The icon generator, which the server runs for each project's own icon. -->
+    <Content Include="..\..\Misc\favicon.py" LinkBase="Misc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

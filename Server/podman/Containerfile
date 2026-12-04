@@ -5,6 +5,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Server/TrackerApi/ Server/TrackerApi/
 COPY Web/ Web/
+COPY Misc/ Misc/
 RUN dotnet publish Server/TrackerApi -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
