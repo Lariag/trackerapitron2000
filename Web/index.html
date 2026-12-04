@@ -14,6 +14,7 @@
   <script src="js/prefs.js"></script>
   <script src="vendor/marked.umd.js"></script>
   <script src="vendor/purify.min.js"></script>
+  <script src="vendor/diff.min.js"></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -175,9 +176,16 @@
   </dialog>
 
   <dialog id="history-dialog" class="big">
-    <div class="dialog-head"><h2 id="history-title"></h2><span class="grow"></span><button data-close>Close</button></div>
+    <div class="dialog-head"><h2 id="history-title"></h2><span class="grow"></span>
+      <label class="check-inline" title="Compare two versions: pick one in each list"><input id="history-diff" type="checkbox"> Diff</label>
+      <label class="check-inline" id="history-only-box" title="Only the changes, with a little unchanged text around each"><input id="history-only" type="checkbox"> Only changes</label>
+      <label class="check-inline" id="history-trim-box" title="In a changed line, only 100 characters of unchanged text on each side of its changes (with Only changes)"><input id="history-trim" type="checkbox"> Trim long lines</label>
+      <button data-close>Close</button></div>
     <div class="dialog-split">
-      <ul id="history-versions" class="list mono"></ul>
+      <div id="history-lists">
+        <ul id="history-versions" class="list mono"></ul>
+        <ul id="history-versions-b" class="list mono" hidden></ul>
+      </div>
       <div id="history-view" class="rendered"></div>
     </div>
   </dialog>

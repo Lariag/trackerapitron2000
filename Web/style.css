@@ -157,7 +157,7 @@ dialog.big { width: min(1100px, 92vw); height: min(780px, 88vh); }
 dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
 .dialog-head { display: flex; align-items: center; gap: 6px; }
 .dialog-split { flex: 1; display: flex; gap: 8px; min-height: 0; }
-#history-versions { flex: 0 0 42%; font-size: 12px; }
+#history-versions { font-size: 12px; }
 #history-view h1 { font-size: 18px; }
 #report-text { font-size: 12px; }
 #history-view { flex: 1; }
@@ -232,7 +232,7 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   dialog.big { height: calc(100dvh - 16px); }
   .form, .form.wide { min-width: 0; }
   .dialog-split { flex-direction: column; }
-  #history-versions { flex: 0 0 35%; }
+  #history-lists { flex: 0 0 35%; }
   #user-label, #brand { display: none; }
 }
 #user-who { white-space: pre-line; }
@@ -277,3 +277,32 @@ button.clear { color: var(--bug); font-size: 14px; font-weight: 700; }
 button.inside#key-eye { opacity: 0.55; font-size: 15px; }
 button.inside#key-eye.shown { opacity: 1; }
 .check-inline { display: inline-flex; align-items: center; gap: 4px; color: var(--text); cursor: pointer; }
+
+/* The history window's two lists (Diff on) and the comparison. Removed lines a red tone, added a green one, each line's
+   changed words a stronger tone of the same colour (a marker of the line's own colour, never yellow). */
+#history-lists { flex: 0 0 42%; display: flex; gap: 8px; min-height: 0; min-width: 0; }
+#history-lists > .list { flex: 1; min-width: 0; font-size: 12px; }
+#history-lists.two { flex-basis: 46%; }
+#history-view.diff-view { font-size: 12px; }
+.diff-head { margin: 4px 0 6px; }
+.diff-fields { margin: 0 0 8px; padding: 4px 8px; border-left: 3px solid var(--border); }
+.diff-field .muted { display: inline-block; min-width: 60px; }
+.diff { font-family: Consolas, monospace; font-size: 12px; line-height: 1.45; }
+.diff-row { display: grid; grid-template-columns: 3.2em 3.2em 1.4em 1fr; }
+.diff-no { color: var(--muted); text-align: right; padding-right: 6px; user-select: none; opacity: 0.7; }
+.diff-sign { user-select: none; text-align: center; }
+.diff-text { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 6px; }
+.diff-row.del { background: rgba(255, 95, 109, 0.13); }
+.diff-row.add { background: rgba(62, 207, 142, 0.13); }
+.diff-row.del .diff-sign { color: var(--bug); }
+.diff-row.add .diff-sign { color: var(--spec); }
+.diff-row mark { color: inherit; border-radius: 2px; padding: 0 1px; }
+.diff-row.del mark { background: rgba(255, 95, 109, 0.42); }
+.diff-row.add mark { background: rgba(62, 207, 142, 0.42); }
+.diff-row.gap { color: var(--muted); font-style: italic; margin: 4px 0; }
+.diff-row.gap .diff-text { padding: 2px 0; }
+
+/* The history window nearly fills the browser window: only a small margin around it. */
+#history-dialog { width: calc(100vw - 32px); height: calc(100dvh - 32px); max-width: none; max-height: none; }
+.diff-cut { color: var(--muted); }
+.check-inline.disabled { color: var(--muted); cursor: default; }

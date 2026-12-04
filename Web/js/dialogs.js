@@ -1,6 +1,7 @@
 // The dialogs, as the desktop GUI has them: a question with buttons, quick add (Enter creates), add section, history
 // (versions with the old bodies), the report; and the login.
 import { CliError, TYPES, fileStamp, saveFile, session, tracker } from "./api.js";
+import { renderDiff } from "./diff.js";
 import { escape, show } from "./markdown.js";
 
 const $ = id => document.getElementById(id);
@@ -97,26 +98,70 @@ export async function addSection(existing) {
   };
 }
 
-// Every version of an item on the left, the selected version's fields and body on the right.
+// The history window: every version of an item in a list, the selected one shown rendered. With Diff, a second list:
+// the panel then compares the older and the newer of the two versions picked (whichever list each is in), Only
+// changes keeping just the changes and a little text around them. Both choices are remembered in this browser.
+const DIFF_KEY = "tracker.historyDiff", ONLY_KEY = "tracker.historyOnly", TRIM_KEY = "tracker.historyTrim";
+const historyState = { itemId: null, picks: [null, null], cache: new Map(), request: 0 };
+
+// The last choices made in this browser; never made: Diff off, Only changes and Trim long lines on.
+$("history-diff").checked = localStorage.getItem(DIFF_KEY) === "true";
+$("history-only").checked = localStorage.getItem(ONLY_KEY) !== "false";
+$("history-trim").checked = localStorage.getItem(TRIM_KEY) !== "false";
+$("history-diff").addEventListener("change", () => {
+  localStorage.setItem(DIFF_KEY, String($("history-diff").checked));
+  applyHistoryMode();
+  showHistory();
+});
+$("history-only").addEventListener("change", () => {
+  localStorage.setItem(ONLY_KEY, String($("history-only").checked));
+  applyHistoryMode();
+  showHistory();
+});
+$("history-trim").addEventListener("change", () => {
+  localStorage.setItem(TRIM_KEY, String($("history-trim").checked));
+  showHistory();
+});
+
+function applyHistoryMode() {
+  const diff = $("history-diff").checked;
+  $("history-versions-b").hidden = !diff;
+  $("history-only-box").hidden = !diff;
+  // Trim long lines applies only to the changes alone: greyed out otherwise (its choice kept).
+  $("history-trim-box").hidden = !diff;
+  $("history-trim").disabled = !(diff && $("history-only").checked);
+  $("history-trim-box").classList.toggle("disabled", $("history-trim").disabled);
+  $("history-lists").classList.toggle("two", diff);
+}
+
 export async function history(itemId) {
   $("history-title").textContent = `History of #${itemId}`;
-  const list = $("history-versions"), view = $("history-view");
-  list.replaceChildren();
+  const view = $("history-view");
+  Object.assign(historyState, { itemId, picks: [null, null], cache: new Map() });
+  for (const id of ["history-versions", "history-versions-b"]) $(id).replaceChildren();
   view.replaceChildren();
+  applyHistoryMode();
   const shown = modal($("history-dialog"));
   try {
     const versions = await tracker.history(itemId);
     // Who made each version, after its date; `?` when unknown (written before users existed).
     const users = versions.map(version => version.changed_by || "?");
     const width = Math.max(0, ...users.map(user => user.length));
-    for (const [i, version] of versions.entries()) {
-      const li = document.createElement("li");
-      li.textContent = `v${String(version.version).padEnd(3)} ${version.changed}  ${users[i].padEnd(width)}  `
-        + `${version.type.padEnd(8)} ${version.status.padEnd(7)} ${version.title}${version.deleted ? "  DELETED" : ""}`;
-      li.onclick = () => showVersion(itemId, version.version, li);
-      list.append(li);
+    for (const [side, id] of [[0, "history-versions"], [1, "history-versions-b"]]) {
+      for (const [i, version] of versions.entries()) {
+        const li = document.createElement("li");
+        li.textContent = `v${String(version.version).padEnd(3)} ${version.changed}  ${users[i].padEnd(width)}  `
+          + `${version.type.padEnd(8)} ${version.status.padEnd(7)} ${version.title}${version.deleted ? "  DELETED" : ""}`;
+        li.dataset.version = version.version;
+        li.onclick = () => pick(side, version.version);
+        $(id).append(li);
+      }
     }
-    list.lastElementChild?.click();
+    // The latest version picked; the second list on the one before it, so Diff opens on the latest change.
+    const last = versions[versions.length - 1]?.version ?? null;
+    historyState.picks = [last, versions.length > 1 ? versions[versions.length - 2].version : last];
+    markPicks();
+    await showHistory();
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
     view.textContent = error.message;
@@ -124,11 +169,43 @@ export async function history(itemId) {
   await shown;
 }
 
-async function showVersion(itemId, version, li) {
-  for (const other of li.parentElement.children) other.classList.toggle("selected", other === li);
-  const view = $("history-view");
+function pick(side, version) {
+  historyState.picks[side] = version;
+  markPicks();
+  showHistory();
+}
+
+function markPicks() {
+  for (const [side, id] of [[0, "history-versions"], [1, "history-versions-b"]]) {
+    for (const li of $(id).children) li.classList.toggle("selected", Number(li.dataset.version) === historyState.picks[side]);
+  }
+  for (const id of ["history-versions", "history-versions-b"]) $(id).querySelector(".selected")?.scrollIntoView({ block: "nearest" });
+}
+
+// A version of the item, asked once per window.
+function version(number) {
+  const { cache, itemId } = historyState;
+  if (!cache.has(number)) cache.set(number, tracker.show(itemId, { version: number, deleted: true }));
+  return cache.get(number);
+}
+
+// The panel: the picked version rendered, or (with Diff) the comparison of the two picks; only the latest request
+// fills it.
+async function showHistory() {
+  const view = $("history-view"), [a, b] = historyState.picks;
+  if (a === null) return;
+  const request = ++historyState.request;
   try {
-    const item = await tracker.show(itemId, { version, deleted: true });
+    if ($("history-diff").checked) {
+      const [older, newer] = await Promise.all([version(Math.min(a, b)), version(Math.max(a, b))]);
+      if (request !== historyState.request) return;
+      view.classList.add("diff-view");
+      view.innerHTML = renderDiff(older, newer, $("history-only").checked, $("history-trim").checked);
+      return;
+    }
+    const item = await version(a);
+    if (request !== historyState.request) return;
+    view.classList.remove("diff-view");
     const head = `**#${item.item_id} v${item.version}** — ${item.type} / ${item.status} / ${item.subject || "(no subject)"}  \n`
       + `*${item.changed}${item.changed_by ? " by " + item.changed_by : ""}*\n\n# ${item.title}\n\n`;
     show(view, head + item.expanded_body);
