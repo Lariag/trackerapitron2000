@@ -193,13 +193,36 @@ $("download-db").addEventListener("click", async () => {
 // (a dialog not opened) must not reload the page.
 document.addEventListener("submit", event => event.preventDefault());
 $("report").addEventListener("click", report);
-$("user-button").addEventListener("click", event => {
-  event.stopPropagation();
-  $("user-popup").hidden = !$("user-popup").hidden;
-});
+// The toolbar's two menus (the user's, and More: export, download, report): a button opens its menu and closes the
+// other; a click anywhere else, or on one of More's actions, closes them.
+const MENUS = [["user-button", "user-popup"], ["more-button", "more-popup"]];
+for (const [button, popup] of MENUS) {
+  $(button).addEventListener("click", event => {
+    event.stopPropagation();
+    const open = $(popup).hidden;
+    for (const [, other] of MENUS) $(other).hidden = true;
+    $(popup).hidden = !open;
+  });
+}
 document.addEventListener("click", event => {
-  if (!$("user-menu").contains(event.target)) $("user-popup").hidden = true;
+  for (const [button, popup] of MENUS) {
+    if (!$(button).parentElement.contains(event.target)) $(popup).hidden = true;
+  }
 });
+for (const action of $("more-popup").querySelectorAll("button")) {
+  action.addEventListener("click", () => { $("more-popup").hidden = true; });
+}
+
+// Back and Forward show on a desktop only in the browser's fullscreen (F11), which hides the browser's own; on a phone
+// they always show, as arrows. `fullscreen` on the body, kept in step as the window changes.
+function showFullscreen() {
+  const full = matchMedia("(display-mode: fullscreen)").matches || Boolean(document.fullscreenElement)
+    || (Math.abs(innerWidth - screen.width) <= 2 && Math.abs(innerHeight - screen.height) <= 2);
+  document.body.classList.toggle("fullscreen", full);
+}
+addEventListener("resize", showFullscreen);
+document.addEventListener("fullscreenchange", showFullscreen);
+showFullscreen();
 // --- the user menu's preferences: theme, text size, read only (all kept in this browser) ---
 
 // The theme button names the theme it switches to.

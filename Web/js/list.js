@@ -1,7 +1,8 @@
-// The left pane: the items as a table with filters (search, type and status chips, subject, open questions,
-// closed/deleted) and two orders: by id, or the "next" order with rank moves, where each child follows its parent,
-// indented. The search is the CLI's (`list --search`), asked a moment after typing stops; the other filters are
-// instant. The desktop GUI's item_list.py.
+// The left pane: the items as a table with filters in labelled groups (search, subject, type, status, open questions,
+// closed, deleted) and two orders: the "next" order with rank moves, where each child follows its parent, indented, or
+// a column's (a click on its header). The search is the CLI's (`list --search`), asked a moment after typing stops; the
+// other filters are instant. The rank, #, type, status and subject columns stay put while the titles scroll sideways.
+// The desktop GUI's item_list.py.
 import { STATUSES, TYPES, tracker } from "./api.js";
 import { escape } from "./markdown.js";
 
@@ -96,9 +97,8 @@ export class ItemList {
     this.rows = [];
     this.currentId = null;
     this.body = $("items").tBodies[0];
-    this.typeChips = new Map(TYPES.map(name => [name, this.chip(name)]));
-    $("chips").append(Object.assign(document.createElement("span"), { className: "chip-gap" }));
-    this.statusChips = new Map(STATUSES.map(name => [name, this.chip(name)]));
+    this.typeChips = new Map(TYPES.map(name => [name, this.chip(name, "type-chips")]));
+    this.statusChips = new Map(STATUSES.map(name => [name, this.chip(name, "status-chips")]));
 
     let timer = null;
     $("search").addEventListener("input", () => {
@@ -115,42 +115,48 @@ export class ItemList {
       this.runSearch();
     });
     $("subject-filter").addEventListener("change", () => this.applyFilters());
-    // A column header sorts by it (again: reversed); the next order and a column sort take each other's place.
+    // The order: Next, or By column (a column header sorts by it, again: reversed). A saved column sort starts in it.
     this.sort = JSON.parse(localStorage.getItem(SORT_KEY) || "null");
+    this.orderNext = !this.sort;
     for (const th of document.querySelectorAll("#items th[data-sort]")) {
       th.addEventListener("click", () => {
         const column = th.dataset.sort;
         this.sort = { column, reversed: this.sort?.column === column ? !this.sort.reversed : false };
         localStorage.setItem(SORT_KEY, JSON.stringify(this.sort));
-        $("order").classList.remove("checked");
+        this.orderNext = false;
         this.applyFilters();
       });
     }
-    // Runs before the toggle below: still unchecked here means Next order is being switched on.
-    $("order").addEventListener("click", () => {
-      if ($("order").classList.contains("checked")) return;
+    $("order-next").addEventListener("click", () => {
+      this.orderNext = true;
       this.sort = null;
       localStorage.removeItem(SORT_KEY);
+      this.applyFilters();
     });
-    if (this.sort) $("order").classList.remove("checked");
+    // By column with no column picked yet: the items by id, until a header is clicked.
+    $("order-column").addEventListener("click", () => { this.orderNext = false; this.applyFilters(); });
     // The Tree checkbox: children under their parent in a column's order too (the Next order is always a tree).
     $("tree").checked = localStorage.getItem(TREE_KEY) !== "false";
     $("tree").addEventListener("change", () => {
       localStorage.setItem(TREE_KEY, String($("tree").checked));
       this.applyFilters();
     });
-    for (const id of ["order", "only-questions", "show-closed"]) {
+    for (const id of ["only-questions", "show-closed"]) {
       $(id).addEventListener("click", () => { $(id).classList.toggle("checked"); this.applyFilters(); });
     }
     $("show-deleted").addEventListener("click", () => { $("show-deleted").classList.toggle("checked"); this.refresh(); });
+    $("clear-filters").addEventListener("click", () => this.clearFilters());
     this.body.addEventListener("click", event => {
       const tr = event.target.closest("tr");
       if (tr) this.choose(Number(tr.dataset.id));
     });
-    $("table-box").addEventListener("keydown", event => this.onKey(event));
+    $("table-scroll").addEventListener("keydown", event => this.onKey(event));
+    // The sideways scrollbar is not shown: the scroll area is made that much taller than its box, which clips it. Its
+    // height is measured again whenever the box or the table changes size.
+    new ResizeObserver(() => this.fitScroll()).observe($("table-box"));
   }
 
-  chip(name) {
+  chip(name, group) {
     const chip = Object.assign(document.createElement("button"), { textContent: name, className: "chip" });
     chip.addEventListener("click", () => {
       chip.classList.toggle("checked");
@@ -158,13 +164,13 @@ export class ItemList {
       chip.style.background = chip.style.borderColor = chip.classList.contains("checked") ? `var(--${name})` : "";
       this.applyFilters();
     });
-    $("chips").append(chip);
+    $(group).append(chip);
     return chip;
   }
 
   checked = id => $(id).classList.contains("checked");
   get showDeleted() { return this.checked("show-deleted"); }
-  get nextOrder() { return this.checked("order"); }
+  get nextOrder() { return this.orderNext; }
   get tree() { return $("tree").checked; }
 
   // Reload everything, keep the selection when the item is still shown.
@@ -206,6 +212,12 @@ export class ItemList {
     const byId = new Map(this.allRows.map(row => [row.item_id, row]));
     if (this.sort && !this.nextOrder) rows = sortRows(rows, this.sort.column, this.sort.reversed, byId, this.tree);
     else if (this.nextOrder) rows = nextTreeOrder(rows, byId);
+    $("order-next").classList.toggle("checked", this.nextOrder);
+    $("order-column").classList.toggle("checked", !this.nextOrder);
+    // The count, and Clear filters while any filter is on.
+    $("list-count").textContent = `${rows.length} item${rows.length === 1 ? "" : "s"}`;
+    $("clear-filters").hidden = !($("search").value.trim() || types.size || statuses.size || subject || onlyQuestions
+      || this.checked("show-closed") || this.showDeleted);
     for (const th of document.querySelectorAll("#items th[data-sort]")) {
       const sorted = !this.nextOrder && this.sort?.column === th.dataset.sort;
       th.classList.toggle("sorted", sorted);
@@ -223,10 +235,28 @@ export class ItemList {
     this.body.innerHTML = this.rows.map(row => {
       const title = (row.depth ? "    ".repeat(row.depth - 1) + "↳ " : "") + row.title;
       const closed = ["done", "dropped"].includes(row.status) ? " closed" : "";
-      return `<tr data-id="${row.item_id}" class="${closed}"><td class="num">${row.rank ?? ""}</td><td class="num">${row.item_id}</td>`
-        + `<td class="type-${escape(row.type)}">${escape(row.type)}</td><td class="status-${escape(row.status)}">${escape(row.status)}</td>`
-        + `<td class="subject">${escape(row.subject)}</td><td class="title-col">${escape(title)}</td></tr>`;
+      return `<tr data-id="${row.item_id}" class="${closed}"><td class="num lock">${row.rank ?? ""}</td><td class="num lock">${row.item_id}</td>`
+        + `<td class="lock type-${escape(row.type)}">${escape(row.type)}</td><td class="lock status-${escape(row.status)}">${escape(row.status)}</td>`
+        + `<td class="lock lock-last subject">${escape(row.subject)}</td><td class="title-col">${escape(title)}</td></tr>`;
     }).join("");
+    this.fitScroll();
+  }
+
+  // The fixed columns' offsets (each one's left edge, from the widths of those before it, as the header has them; a
+  // hidden column is 0 wide), and the sideways scrollbar's height, clipped below the box.
+  fitScroll() {
+    const table = $("items");
+    // Exact widths (whole pixels would leave slivers of the titles between columns), in the page's own pixels: a
+    // rectangle is measured on screen, after the text size's zoom.
+    const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
+    let left = 0;
+    [...table.tHead.rows[0].cells].slice(0, 5).forEach((th, i) => {
+      table.style.setProperty(`--lock-${i + 1}`, `${left}px`);
+      left += th.getBoundingClientRect().width / zoom;
+    });
+    // A pixel more than the bar, so a zoom's rounding never leaves a line of it showing.
+    const scroll = $("table-scroll"), bar = scroll.offsetHeight - scroll.clientHeight;
+    $("table-box").style.setProperty("--hbar", `${bar ? bar + 1 : 0}px`);
   }
 
   // Show an item as selected, scrolled into view; false when it is not in the shown rows.
@@ -260,6 +290,7 @@ export class ItemList {
     if (next) this.choose(next.item_id);
   }
 
+  // Every filter off: the search, the chips, the subject, Questions, Closed and Deleted (which reloads the live items).
   clearFilters() {
     $("search").value = "";
     $("search-clear").hidden = true;
@@ -268,6 +299,14 @@ export class ItemList {
     for (const chip of [...this.typeChips.values(), ...this.statusChips.values()]) {
       chip.classList.remove("checked");
       chip.style.background = chip.style.borderColor = "";
+    }
+    $("subject-filter").value = "";
+    $("only-questions").classList.remove("checked");
+    $("show-closed").classList.remove("checked");
+    if (this.showDeleted) {
+      $("show-deleted").classList.remove("checked");
+      this.refresh();
+      return;
     }
     this.applyFilters();
   }

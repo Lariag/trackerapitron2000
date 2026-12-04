@@ -4,6 +4,7 @@
   --bg: #1b1d22;
   --panel: #23262d;
   --panel-alt: #2a2e36;
+  --stripe: #262930;
   --border: #343943;
   --text: #e6e8ec;
   --muted: #8a919e;
@@ -65,7 +66,8 @@ button.chip.checked { color: #14161a; }
           overflow: hidden; text-overflow: ellipsis; }
 #split { flex: 1; display: flex; min-height: 0; }
 .pane { padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
-#list-pane { flex: 0 0 40%; }
+/* The list's share: 38% of the window, never under 460 px nor over 860 px (dragging the handle sets it). */
+#list-pane { flex: 0 0 clamp(460px, 38%, 860px); container-type: inline-size; }
 #view-pane { flex: 1; gap: 8px; }
 .pane.disabled { opacity: 0.55; pointer-events: none; }
 .handle { background: var(--border); flex: 0 0 1px; position: relative; }
@@ -75,9 +77,18 @@ button.chip.checked { color: #14161a; }
 .handle.horizontal { cursor: row-resize; }
 .handle.horizontal::after { inset: -3px 0; }
 
-/* The user menu. */
-#user-menu { position: relative; }
-#user-button { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 16px; }
+/* The toolbar: Back and Forward only in the browser's fullscreen on a desktop (its own buttons are hidden then); the
+   two menus (More, the user's). */
+button.nav { display: none; }
+body.fullscreen button.nav { display: inline-block; }
+.menu-anchor { position: relative; }
+#more-button { font-weight: 700; letter-spacing: 1px; }
+#more-popup { min-width: 180px; }
+#more-popup button { text-align: left; }
+/* Room around + New and the user's button, so neither is clicked for its neighbour. */
+#new { margin-right: 14px; }
+#user-menu { margin-left: 10px; }
+#user-button { display: flex; align-items: center; gap: 8px; padding: 3px 14px 3px 3px; border-radius: 16px; }
 .avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: white; font-weight: 600;
           display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -86,24 +97,59 @@ button.chip.checked { color: #14161a; }
 .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; background: var(--panel); border: 1px solid var(--border);
         border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
 
-/* The list. */
+/* The list's filters: rows of labelled groups, each wrapping whole. */
+#filters { display: flex; flex-direction: column; gap: 8px; }
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.group { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.group-label { color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: 1px; margin-right: 2px; }
+.search-box { flex: 1 1 220px; max-width: 420px; }
 #search { width: 100%; }
-#table-box { flex: 1; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; outline: none; }
-#table-box:focus { border-color: var(--accent); }
-#items { width: 100%; border-collapse: collapse; }
+.segmented { display: inline-flex; }
+.segmented button { border-radius: 0; margin-left: -1px; }
+.segmented button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.segmented button:last-child { border-radius: 0 6px 6px 0; }
+.segmented button.checked { background: var(--accent); border-color: var(--accent); color: white; position: relative; }
+button.chip.toggle.checked { background: var(--accent); border-color: var(--accent); color: white; }
+button.link { background: none; border: none; color: var(--accent); padding: 0 4px; }
+button.link:hover:not(:disabled) { text-decoration: underline; }
+#list-count { white-space: nowrap; }
+
+/* The list: the table scrolls inside #table-scroll, made taller than #table-box by its sideways scrollbar's height
+   (--hbar, measured by list.js), which the box clips: the titles scroll sideways by touch, a tilting wheel, Shift+wheel
+   or the middle button, with no bar shown. The rank, #, type, status and subject columns stay put (`lock`, their
+   offsets --lock-N measured by list.js). */
+#table-box { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
+#table-box:focus-within { border-color: var(--accent); }
+#table-scroll { height: calc(100% + var(--hbar, 0px)); overflow: auto; outline: none; overscroll-behavior-x: contain; }
+#items { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+#items .lock { position: sticky; z-index: 1; width: 1px; background: var(--panel); }
+#items :is(th, td):nth-child(1) { left: var(--lock-1, 0px); }
+#items :is(th, td):nth-child(2) { left: var(--lock-2, 0px); }
+#items :is(th, td):nth-child(3) { left: var(--lock-3, 0px); }
+#items :is(th, td):nth-child(4) { left: var(--lock-4, 0px); }
+#items :is(th, td):nth-child(5) { left: var(--lock-5, 0px); }
+#items .lock-last { box-shadow: inset -1px 0 0 var(--border); }
+#items td.title-col { padding-right: 14px; }
+/* A narrow list leaves the subject out (the subject filter still has it). */
+@container (max-width: 560px) {
+  #items :is(th, td):nth-child(5) { display: none; }
+  #items :is(th, td):nth-child(4) { box-shadow: inset -1px 0 0 var(--border); }
+}
 #items th[data-sort] { cursor: pointer; user-select: none; }
 #items th[data-sort]:hover { color: var(--text); }
 #items th.sorted { color: var(--accent); }
 #items th.sorted::after { content: " ▲"; font-size: 9px; }
 #items th.sorted.reversed::after { content: " ▼"; }
-#items th { position: sticky; top: 0; background: var(--bg); color: var(--muted); font-weight: 600; text-align: left;
+#items th { position: sticky; top: 0; z-index: 2; background: var(--bg); color: var(--muted); font-weight: 600; text-align: left;
             padding: 4px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+#items th.lock { z-index: 3; background: var(--bg); }
 #items td { padding: 4px 6px; white-space: nowrap; cursor: default; }
-#items td.title-col { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #items .num { text-align: right; }
 #items td.num, #items td.subject { color: var(--muted); }
 #items tr.closed td.title-col { color: var(--muted); }
-#items tr.selected td { background: var(--panel-alt); }
+/* Every other row a shade apart, so a row reads as one line across the fixed columns and the title. */
+#items tbody tr:nth-child(odd) td { background: var(--stripe); }
+#items tbody tr.selected td { background: var(--panel-alt); }
 
 /* The item. */
 input.title { flex: 1; font-size: 18px; font-weight: 600; background: transparent; border-color: transparent; min-width: 120px; }
@@ -152,6 +198,12 @@ dialog h2 { margin: 0 0 6px; font-size: 16px; }
 .form label > input, .form label > select, .form label > textarea { color: var(--text); }
 .form label.check { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
 .form textarea { height: 140px; }
+.form .field { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--muted); }
+.warning { color: var(--problem); font-size: 12px; }
+/* New item: wide, a tall body; the chosen type in its colour. */
+#add-dialog { width: min(820px, 94vw); }
+#add-body { height: min(340px, 38vh); }
+#add-type button.checked { color: #14161a; }
 .buttons { display: flex; justify-content: flex-end; gap: 6px; }
 dialog.big { width: min(1100px, 92vw); height: min(780px, 88vh); }
 dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
@@ -171,8 +223,6 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
 .type-debt { color: var(--debt); } .type-problem { color: var(--problem); }
 .status-draft { color: var(--draft); } .status-open { color: var(--open); } .status-doing { color: var(--doing); }
 .status-postponed { color: var(--postponed); } .status-done { color: var(--done); } .status-dropped { color: var(--dropped); }
-#chips { gap: 4px; }
-.chip-gap { width: 10px; }
 
 /* --- Phones and touch screens --- */
 .phone-only { display: none; }
@@ -204,8 +254,8 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   body.item-open #list-pane { display: none; }
   body.item-open #view-pane { display: flex; }
   #view-pane.disabled { opacity: 1; pointer-events: auto; }
-  #chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
-  #chips button { flex: none; }
+  button.nav { display: inline-block; }
+  .nav-label { display: none; }
   #items th:nth-child(1), #items td:nth-child(1), #items th:nth-child(5), #items td:nth-child(5) { display: none; }
   #toolbar #back, #toolbar #forward { padding: 4px 8px; }
   #view-pane > .row:first-child { row-gap: 6px; }
@@ -247,6 +297,7 @@ body.read-only :is(#edit-toggle, #done, #drop, #delete, #restore, #add-section, 
   --bg: #f4f5f7;
   --panel: #ffffff;
   --panel-alt: #e9ecf1;
+  --stripe: #f6f7f9;
   --border: #d3d8e0;
   --text: #1d2027;
   --muted: #6a7180;

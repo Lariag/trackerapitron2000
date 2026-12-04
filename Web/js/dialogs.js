@@ -67,24 +67,95 @@ async function formDialog(dialogId, formId, focus, valid) {
   return (await result) === "ok";
 }
 
-// Type, title, subject, optional body and "put it first"; Enter in the title creates it. The values, or null.
+// Every type's fixed sections ({type: [titles]}, `sections --types`), asked once per project; null when the server's
+// CLI cannot tell (an older one): the form then works without a template.
+let typeSections = { project: null, promise: null };
+function loadTypeSections() {
+  if (typeSections.project !== session.project || !typeSections.promise) {
+    typeSections = { project: session.project, promise: tracker.query("sections", "--types").catch(() => null) };
+  }
+  return typeSections.promise;
+}
+
+// The heading level of an item's fixed sections; only deeper subsections can be added (the CLI refuses the rest).
+const SECTION_LEVEL = 2;
+// A new item's body with its type's sections, empty: the CLI's template (track.py template_body).
+const template = titles => titles.map(title => "#".repeat(SECTION_LEVEL) + " " + title).join("\n\n");
+
+// Why a body does not follow a type's sections, or "" when it does: the CLI's rule (track.py template_problem), so
+// the form says it before the CLI refuses. Headings are lines of 1-6 `#`s then a space; none inside a fenced block.
+function sectionProblem(body, titles) {
+  const found = [];
+  let fence = null, textFirst = false;
+  for (const line of body.split("\n")) {
+    const marker = /^ {0,3}(```|~~~)/.exec(line)?.[1] ?? null;
+    const heading = fence || marker ? null : /^(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+    const top = heading && heading[1].length <= SECTION_LEVEL;
+    // Anything but blank lines before the first fixed section (text, a code block, a subsection) is outside them.
+    if (!found.length && !top && line.trim()) textFirst = true;
+    if (fence) { if (marker === fence) fence = null; continue; }
+    if (marker) { fence = marker; continue; }
+    if (top) found.push(heading[1] + " " + (heading[2] ?? "").trim());
+  }
+  if (textFirst) return "text before the first section";
+  const expected = titles.map(title => "#".repeat(SECTION_LEVEL) + " " + title);
+  return found.join("\n") === expected.join("\n") ? ""
+    : `expected ${expected.join(", ")}; found ${found.join(", ") || "no sections"}`;
+}
+
+// Type (a row of buttons, the chosen one in its type's colour), title, subject, optional body and "put it first";
+// Enter in the title creates it. An empty body shows the type's sections as its placeholder and takes them when it
+// is focused; changing the type replaces the body only while it is still exactly the old type's sections (so no
+// text written is ever lost), and otherwise says when the body does not follow the new type's. The values, or null.
 export async function quickAdd(subjects, defaultType = "feature") {
-  $("add-type").replaceChildren(...TYPES.map(type => new Option(type, type, false, type === defaultType)));
+  const sections = await loadTypeSections();
+  const body = $("add-body");
+  let type = defaultType;
+  const templateOf = name => (sections?.[name] ? template(sections[name]) : null);
+  const checkBody = () => {
+    const problem = sections?.[type] && body.value.trim() ? sectionProblem(body.value, sections[type]) : "";
+    $("add-warning").textContent = problem ? `The body does not follow the ${type} sections (${problem}).` : "";
+    $("add-warning").hidden = !problem;
+  };
+  const choose = name => {
+    if (body.value && body.value === templateOf(type)) body.value = templateOf(name) ?? "";
+    type = name;
+    for (const button of $("add-type").children) {
+      const on = button.dataset.type === name;
+      button.classList.toggle("checked", on);
+      button.style.background = button.style.borderColor = on ? `var(--${name})` : "";
+    }
+    body.placeholder = templateOf(name) ?? "Body (markdown), optional: empty gives the type's sections, and any body must keep them";
+    checkBody();
+  };
+  $("add-type").replaceChildren(...TYPES.map(name => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: name });
+    button.dataset.type = name;
+    button.onclick = () => choose(name);
+    return button;
+  }));
   $("subjects").replaceChildren(...subjects.map(subject => new Option(subject)));
   for (const id of ["add-title", "add-subject", "add-body"]) $(id).value = "";
   $("add-draft").checked = $("add-first").checked = false;
+  choose(defaultType);
+  // Focused while empty: the type's sections written in, the cursor on the line under the first heading.
+  body.onfocus = () => {
+    const text = templateOf(type);
+    if (body.value || !text) return;
+    body.value = text;
+    const at = text.indexOf("\n") + 1;
+    body.setSelectionRange(at, at);
+  };
+  body.oninput = checkBody;
   $("add-title").onkeydown = event => {
     if (event.key === "Enter") { event.preventDefault(); $("add-form").requestSubmit(); }
   };
   if (!await formDialog("add-dialog", "add-form", "add-title", () => $("add-title").value.trim() !== "")) return null;
   return {
-    type: $("add-type").value, title: $("add-title").value.trim(), subject: $("add-subject").value.trim(),
-    status: $("add-draft").checked ? "draft" : "open", body: $("add-body").value, rank: $("add-first").checked ? 1 : null,
+    type, title: $("add-title").value.trim(), subject: $("add-subject").value.trim(),
+    status: $("add-draft").checked ? "draft" : "open", body: body.value, rank: $("add-first").checked ? 1 : null,
   };
 }
-
-// The heading level of an item's fixed sections; only deeper subsections can be added (the CLI refuses the rest).
-const SECTION_LEVEL = 2;
 
 // Title, level, where (at the end / at the end of one of the sections), optional content. The values, or null.
 export async function addSection(existing) {

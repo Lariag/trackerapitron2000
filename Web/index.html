@@ -19,12 +19,22 @@
 </head>
 <body>
   <header id="toolbar">
-    <button id="back" title="Back (Alt+Left, the mouse's back button)">&#9664; Back</button>
-    <button id="forward" title="Forward (Alt+Right)">Forward &#9654;</button>
+    <button id="back" class="nav" title="Back (Alt+Left, the mouse's back button)">&#9664;<span class="nav-label"> Back</span></button>
+    <button id="forward" class="nav" title="Forward (Alt+Right)"><span class="nav-label">Forward </span>&#9654;</button>
     <span id="brand"><img id="brand-icon" src="favicon.svg" alt="">Trackertron2000</span>
     <span id="read-only-badge" class="badge" title="This key can only read" hidden>read only</span>
     <span class="grow"></span>
-    <div id="user-menu">
+    <button id="new" class="primary" title="New item">+ New</button>
+    <!-- The project's occasional actions, always in this menu. -->
+    <div id="more-menu" class="menu-anchor">
+      <button id="more-button" title="More: export, download the database, the report">&#8943;</button>
+      <div id="more-popup" class="menu" hidden>
+        <button id="export" title="Every item as markdown files, downloaded as a zip">Export</button>
+        <button id="download-db" title="The project's database file (tracker.db), downloaded">Download DB</button>
+        <button id="report" title="The statistics: totals, completion times, questions, top lists">Report</button>
+      </div>
+    </div>
+    <div id="user-menu" class="menu-anchor">
       <button id="user-button" title="Account"><span class="avatar"><img id="avatar-picture" alt="" hidden><span id="avatar-letter">?</span></span><span id="user-label"></span></button>
       <div id="user-popup" class="menu" hidden>
         <div id="user-who" class="muted"></div>
@@ -44,31 +54,46 @@
   <main id="split">
     <!-- The list: search, chips, filters and the table. -->
     <section id="list-pane" class="pane">
-      <div class="with-button">
-        <input id="search" type="search" placeholder="Search: every word must appear in title, subject, body or notes  (Ctrl+F)">
-        <button id="search-clear" class="inside clear" title="Clear the search" hidden>&#10005;</button>
+      <!-- The filters in labelled groups; a group wraps whole, never split. -->
+      <div id="filters">
+        <div class="filter-row">
+          <div class="with-button search-box">
+            <input id="search" type="search" placeholder="Search…  (Ctrl+F)"
+                   title="Every word must appear in the title, subject, body or notes, in any order. #12 always lists item 12.">
+            <button id="search-clear" class="inside clear" title="Clear the search" hidden>&#10005;</button>
+          </div>
+          <label class="group"><span class="group-label">SUBJECT</span><select id="subject-filter"></select></label>
+          <span class="grow"></span>
+          <div class="group"><span class="group-label">ORDER</span>
+            <div class="segmented">
+              <button id="order-next" title="Doing first, then the ranked items by rank; the rest after, by id. Children follow their parent">Next</button>
+              <button id="order-column" title="By a column: click a column's header (again: reversed)">By column</button>
+            </div>
+            <label class="check-inline" title="Children under their parent, indented, in a column's order too (the Next order always is)"><input id="tree" type="checkbox" checked> Tree</label>
+          </div>
+        </div>
+        <div class="filter-row">
+          <div class="group" id="type-chips"><span class="group-label">TYPE</span></div>
+          <div class="group" id="status-chips"><span class="group-label">STATUS</span></div>
+          <div class="group"><span class="group-label">SHOW</span>
+            <button id="only-questions" class="chip toggle" title="Only the items with an unanswered question, closed ones included">&#10067; Questions</button>
+            <button id="show-closed" class="chip toggle" title="Include done and dropped items">Closed</button>
+            <button id="show-deleted" class="chip toggle" title="The deleted items instead">Deleted</button>
+          </div>
+          <span class="grow"></span>
+          <span class="group"><span id="list-count" class="muted"></span><button id="clear-filters" class="link" hidden>Clear filters</button></span>
+        </div>
       </div>
-      <div id="chips" class="row"></div>
-      <div class="row">
-        <select id="subject-filter"></select>
-        <button id="order" class="toggle checked" title="Doing first, then the ranked items by rank; the rest after, by id. Children follow their parent">Next order</button>
-        <label class="check-inline" title="Children under their parent, indented, in a column's order too (the Next order always is)"><input id="tree" type="checkbox" checked> Tree</label>
-        <button id="only-questions" class="toggle" title="Only the items with an unanswered question, closed ones included">&#10067; Questions</button>
-        <button id="show-closed" class="toggle" title="Include done and dropped items">Closed</button>
-        <button id="show-deleted" class="toggle" title="The deleted items instead">Deleted</button>
-        <span class="grow"></span>
-        <button id="new" title="New item">+ New</button>
-        <button id="export" title="Every item as markdown files, downloaded as a zip">Export</button>
-        <button id="download-db" title="The project's database file (tracker.db), downloaded">Download DB</button>
-        <button id="report" title="The statistics: totals, completion times, questions, top lists">Report</button>
-      </div>
-      <div id="table-box" tabindex="0">
-        <table id="items">
-          <thead><tr title="Click to sort by this column; again to reverse it">
-            <th class="num" data-sort="rank">rank</th><th class="num" data-sort="id">#</th><th data-sort="type">type</th>
-            <th data-sort="status">status</th><th data-sort="subject">subject</th><th class="title-col" data-sort="title">title</th></tr></thead>
-          <tbody></tbody>
-        </table>
+      <!-- The table scrolls inside #table-scroll; its sideways scrollbar is pushed below #table-box's edge and clipped. -->
+      <div id="table-box">
+        <div id="table-scroll" tabindex="0">
+          <table id="items">
+            <thead><tr title="Click to sort by this column; again to reverse it">
+              <th class="num lock" data-sort="rank">rank</th><th class="num lock" data-sort="id">#</th><th class="lock" data-sort="type">type</th>
+              <th class="lock" data-sort="status">status</th><th class="lock lock-last" data-sort="subject">subject</th><th class="title-col" data-sort="title">title</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -153,13 +178,14 @@
   <dialog id="add-dialog">
     <form id="add-form" class="form wide">
       <h2>New item</h2>
-      <label>Type <select id="add-type"></select></label>
+      <div class="field">Type <div id="add-type" class="segmented" role="group" aria-label="Type"></div></div>
       <label>Title <input id="add-title" placeholder="What is it?"></label>
       <label>Subject <input id="add-subject" list="subjects"></label>
       <datalist id="subjects"></datalist>
       <label class="check"><input id="add-draft" type="checkbox"> Draft (still being defined)</label>
       <label class="check"><input id="add-first" type="checkbox"> Put it first in the next order</label>
-      <label>Body <textarea id="add-body" placeholder="Body (markdown), optional: empty gives the type's sections, and any body must keep them"></textarea></label>
+      <label>Body <textarea id="add-body"></textarea></label>
+      <div id="add-warning" class="warning" hidden></div>
       <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary" type="submit">OK</button></div>
     </form>
   </dialog>
