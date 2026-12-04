@@ -120,8 +120,16 @@ function onlyChangedRows(all) {
     const run = all.slice(start, i);
     const head = start > 0 ? context(run, true) : [];
     const tail = i < all.length ? context(run, false) : [];
-    if (head.length + tail.length >= run.length && !head.concat(tail).some(row => row.html !== escape(row.text))) {
-      out.push(...run);
+    if (head.length + tail.length >= run.length) {
+      // The two contexts meet: the run shown once, a line both cut shown as its start and its end (or whole if short).
+      out.push(...run.map((row, k) => {
+        const fromHead = k < head.length ? head[k] : null, fromTail = k >= run.length - tail.length ? tail[k - (run.length - tail.length)] : null;
+        if (fromHead && fromTail && fromHead.html !== row.html && fromTail.html !== row.html) {
+          return row.text.length <= 2 * CONTEXT_CHARS ? row : { ...row, html: escape(row.text.slice(0, CONTEXT_CHARS))
+            + '<span class="diff-cut"> … </span>' + escape(row.text.slice(-CONTEXT_CHARS)) };
+        }
+        return fromHead || fromTail || row;
+      }));
       continue;
     }
     const hidden = run.length - head.length - tail.length;
