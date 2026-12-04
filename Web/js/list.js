@@ -36,19 +36,36 @@ const SORTS = {
   title: byText("title"),
 };
 const SORT_KEY = "tracker.sort";
+const TREE_KEY = "tracker.tree";
 
 // `rows` sorted by a column, reversed or not. Rank keeps the ranked items first either way, as the next order's tree
 // (children indented under their parent; reversed: each level's order backwards, a parent still above its children),
 // and the unranked after them by id.
-function sortRows(rows, column, reversed, byId) {
-  const flip = compare => (reversed ? (a, b) => compare(b, a) : compare);
+// With `tree`, children stay under their parent (indented), each level sorted by the column; without, all flat.
+function sortRows(rows, column, reversed, byId, tree) {
+  const flat = list => (tree ? list : list.map(row => ({ ...row, depth: 0 })));
   if (column === "rank") {
-    const ranked = nextTreeOrder(rows.filter(row => row.rank !== null), byId, reversed);
+    const ranked = flat(nextTreeOrder(rows.filter(row => row.rank !== null), byId, reversed));
     const unranked = rows.filter(row => row.rank === null).sort((a, b) => a.item_id - b.item_id);
-    return [...ranked, ...unranked];
+    return [...ranked, ...flat(unranked)];
   }
-  const compare = flip(SORTS[column]);
-  return [...rows].sort((a, b) => compare(a, b) || a.item_id - b.item_id);
+  const sorted = (reversed ? (a, b) => SORTS[column](b, a) : SORTS[column]);
+  const compare = (a, b) => sorted(a, b) || a.item_id - b.item_id;
+  if (!tree) return flat([...rows].sort(compare));
+  // Each row with its chain of ancestors (from every loaded row, so a child keeps its place under a parent the filters
+  // hide): compared level by level, a parent (a shorter chain) before its children.
+  const chain = row => {
+    const ancestors = [];
+    for (let at = row; at; at = byId.get(at.parent)) ancestors.push(at);
+    return ancestors.reverse();
+  };
+  return rows.map(row => [chain(row), row]).sort(([a], [b]) => {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const order = a[i] === b[i] ? 0 : compare(a[i], b[i]);
+      if (order) return order;
+    }
+    return a.length - b.length;
+  }).map(([ancestors, row]) => ({ ...row, depth: ancestors.length - 1 }));
 }
 
 // `rows` in the next order as a tree: each child right after its parent (ranked among its siblings), each row a copy
@@ -116,6 +133,12 @@ export class ItemList {
       localStorage.removeItem(SORT_KEY);
     });
     if (this.sort) $("order").classList.remove("checked");
+    // The Tree checkbox: children under their parent in a column's order too (the Next order is always a tree).
+    $("tree").checked = localStorage.getItem(TREE_KEY) !== "false";
+    $("tree").addEventListener("change", () => {
+      localStorage.setItem(TREE_KEY, String($("tree").checked));
+      this.applyFilters();
+    });
     for (const id of ["order", "only-questions", "show-closed"]) {
       $(id).addEventListener("click", () => { $(id).classList.toggle("checked"); this.applyFilters(); });
     }
@@ -142,6 +165,7 @@ export class ItemList {
   checked = id => $(id).classList.contains("checked");
   get showDeleted() { return this.checked("show-deleted"); }
   get nextOrder() { return this.checked("order"); }
+  get tree() { return $("tree").checked; }
 
   // Reload everything, keep the selection when the item is still shown.
   async refresh() {
@@ -180,7 +204,7 @@ export class ItemList {
       && (!onlyQuestions || this.questionIds.has(row.item_id)) && !(hideClosed && ["done", "dropped"].includes(row.status))
       && (!subject || row.subject === subject) && (this.searchIds === null || this.searchIds.has(row.item_id)));
     const byId = new Map(this.allRows.map(row => [row.item_id, row]));
-    if (this.sort && !this.nextOrder) rows = sortRows(rows, this.sort.column, this.sort.reversed, byId);
+    if (this.sort && !this.nextOrder) rows = sortRows(rows, this.sort.column, this.sort.reversed, byId, this.tree);
     else if (this.nextOrder) rows = nextTreeOrder(rows, byId);
     for (const th of document.querySelectorAll("#items th[data-sort]")) {
       const sorted = !this.nextOrder && this.sort?.column === th.dataset.sort;

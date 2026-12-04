@@ -9,11 +9,14 @@ one of the `--user` in the command line, which every remote command needs (reads
 are read here and their texts sent; `export DIR` brings the export back into the local DIR; `download` replaces the
 local tracker.db with the server's (the previous one kept as tracker.db.old) and rewrites the local dump.
 Python's standard library only."""
+import hashlib
 import http.client
 import json
 import os
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.parse
 import zipfile
 from io import BytesIO
@@ -23,6 +26,10 @@ DB_NAME = "tracker.db"
 # How long to wait for a server address to answer the connection, before trying the next one, and for a reply
 # once connected (the server gives a command 30 s, waiting included).
 CONNECT_SECONDS = 3
+# The address that answered last is tried first for this long, in seconds: away from the first address's network,
+# each command would otherwise wait for it to fail first. Kept in the system's temporary folder, one file per
+# configuration (its project and addresses), so nothing is written into a project.
+REMEMBER_SECONDS = 10 * 60
 REPLY_SECONDS = 60
 # The options that name a file to read, and the `set` assignment that does: the same list as the server's.
 FILE_OPTIONS = ("--file", "--body-file", "--set-file", "--old-file", "--new-file")
@@ -119,13 +126,44 @@ def key_of(config, user):
     raise ClientError(f"no key for user '{user}' in {CONFIG_NAME}")
 
 
-# POST a request to the first address that answers, returning (status, content type, body). An address that does
-# not answer the connection is skipped; once one is connected its answer stands (a write is never sent twice).
+# Where this configuration's last answering address is remembered: a file named by its project and addresses.
+def remembered_path(config):
+    name = hashlib.sha256(json.dumps([config["project"], config["urls"]]).encode("utf-8")).hexdigest()[:16]
+    return os.path.join(tempfile.gettempdir(), f"trackerapitron2000-{name}.json")
+
+
+# The addresses in the order to try them: the one that answered last first, while it is fresh, then the rest in the
+# configuration's order.
+def addresses(config):
+    urls = list(config["urls"])
+    try:
+        with open(remembered_path(config), encoding="utf-8") as f:
+            last = json.load(f)
+        if last["url"] in urls and time.time() - last["time"] < REMEMBER_SECONDS:
+            urls.remove(last["url"])
+            urls.insert(0, last["url"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return urls
+
+
+# Remember the address that answered; failing to write it changes nothing but the next command's order.
+def remember(config, url):
+    try:
+        with open(remembered_path(config), "w", encoding="utf-8") as f:
+            json.dump({"url": url, "time": time.time()}, f)
+    except OSError:
+        pass
+
+
+# POST a request to the first address that answers (the last one that did first), returning (status, content type,
+# body). An address that does not answer the connection is skipped; once one is connected its answer stands (a write
+# is never sent twice).
 def post(config, endpoint, key, payload):
     body = json.dumps(payload).encode("utf-8")
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
     errors = []
-    for url in config["urls"]:
+    for url in addresses(config):
         parts = urllib.parse.urlsplit(url)
         connection_type = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
         connection = connection_type(parts.hostname, parts.port, timeout=CONNECT_SECONDS)
@@ -135,6 +173,7 @@ def post(config, endpoint, key, payload):
             errors.append(f"{error}")
             connection.close()
             continue
+        remember(config, url)
         try:
             connection.sock.settimeout(REPLY_SECONDS)
             connection.request("POST", parts.path.rstrip("/") + endpoint, body, headers)

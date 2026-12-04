@@ -276,3 +276,4 @@ button.clear { color: var(--bug); font-size: 14px; font-weight: 700; }
 #search::-webkit-search-cancel-button { display: none; }
 button.inside#key-eye { opacity: 0.55; font-size: 15px; }
 button.inside#key-eye.shown { opacity: 1; }
+.check-inline { display: inline-flex; align-items: center; gap: 4px; color: var(--text); cursor: pointer; }
