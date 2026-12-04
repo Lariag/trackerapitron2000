@@ -12,9 +12,13 @@ function nextKey(row) {
   return [row.status !== "doing" ? 1 : 0, row.rank === null ? 1 : 0, row.rank ?? 0, row.item_id];
 }
 
-function compareKeys(a, b) {
+// Two chains of next-order keys compared level by level; `reversed` reverses the order among siblings at every level,
+// a parent still before its children (a shorter chain first).
+function compareKeys(a, b, reversed = false) {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    for (let j = 0; j < a[i].length; j++) if (a[i][j] !== b[i][j]) return a[i][j] - b[i][j];
+    for (let j = 0; j < a[i].length; j++) {
+      if (a[i][j] !== b[i][j]) return (reversed ? -1 : 1) * (a[i][j] - b[i][j]);
+    }
   }
   return a.length - b.length;
 }
@@ -33,14 +37,15 @@ const SORTS = {
 };
 const SORT_KEY = "tracker.sort";
 
-// `rows` sorted by a column, reversed or not. Rank keeps the ranked items first either way, in the next order
-// (reversed, the next order backwards), and the unranked after them by id.
+// `rows` sorted by a column, reversed or not. Rank keeps the ranked items first either way, as the next order's tree
+// (children indented under their parent; reversed: each level's order backwards, a parent still above its children),
+// and the unranked after them by id.
 function sortRows(rows, column, reversed, byId) {
   const flip = compare => (reversed ? (a, b) => compare(b, a) : compare);
   if (column === "rank") {
-    const ranked = nextTreeOrder(rows.filter(row => row.rank !== null), byId).map(row => ({ ...row, depth: 0 }));
+    const ranked = nextTreeOrder(rows.filter(row => row.rank !== null), byId, reversed);
     const unranked = rows.filter(row => row.rank === null).sort((a, b) => a.item_id - b.item_id);
-    return [...(reversed ? ranked.reverse() : ranked), ...unranked];
+    return [...ranked, ...unranked];
   }
   const compare = flip(SORTS[column]);
   return [...rows].sort((a, b) => compare(a, b) || a.item_id - b.item_id);
@@ -49,13 +54,13 @@ function sortRows(rows, column, reversed, byId) {
 // `rows` in the next order as a tree: each child right after its parent (ranked among its siblings), each row a copy
 // with its `depth` (0 at the top level). The chain of parents comes from `byId`, every loaded row, so a child keeps
 // its place even when its parent is filtered out.
-function nextTreeOrder(rows, byId) {
+function nextTreeOrder(rows, byId, reversed = false) {
   const chain = row => {
     const keys = [];
     for (let at = row; at; at = byId.get(at.parent)) keys.push(nextKey(at));
     return keys.reverse();
   };
-  return rows.map(row => [chain(row), row]).sort((a, b) => compareKeys(a[0], b[0]))
+  return rows.map(row => [chain(row), row]).sort((a, b) => compareKeys(a[0], b[0], reversed))
     .map(([keys, row]) => ({ ...row, depth: keys.length - 1 }));
 }
 
