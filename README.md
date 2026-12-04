@@ -1,4 +1,4 @@
-# trackerapitron2000
+<p align="center"><img src="Trackerapitron2000_logo.png" alt="trackerapitron2000"></p>
 
 An add-on for [trackertron2000](https://github.com/Lariag/trackertron2000): its tracker over HTTPS. A server runs
 the tracker CLI for several projects, and a client takes the CLI's command line and has the server run it. An agent
