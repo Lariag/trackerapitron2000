@@ -145,7 +145,9 @@ cp Server/podman/server.env.example Server/podman/server.env   # then fill it in
 sh Server/podman/install.sh
 ```
 
-`install.sh` makes the data folder (an empty `keys.txt`, mode 600), clones trackertron2000 into the cli folder,
+`install.sh` makes the data folder, puts `keys.txt` (mode 600) and `backups.txt` there from
+`Server/podman/keys.example.txt` and `backups.example.txt` when they do not exist yet (all comments: they open nothing
+and back up nothing until you add lines; an existing file is never touched), clones trackertron2000 into the cli folder,
 builds the image, starts the container (`--restart=always`, a health check that restarts it if it stops answering)
 and waits for `/health`. It starts at boot the way your server already starts its `--restart=always` containers.
 Only if nothing does that yet (rootless podman): `systemctl --user enable podman-restart.service` starts every

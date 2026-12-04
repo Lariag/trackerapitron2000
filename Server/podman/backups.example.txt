@@ -1,0 +1,16 @@
+# Trackertron2000 remote tracker: automatic backups.
+#
+# One line per project:
+#   PROJECT   EVERY   KEEP   DAYS
+#
+#   EVERY: the least time between two backups, in hours (a backup is only taken when the project changed)
+#   KEEP:  how many backups are kept at most (2 or more)
+#   DAYS:  the oldest age a backup is kept to; older ones are removed
+#
+# The kept backups are spread from EVERY to DAYS, each older than the last by a constant ratio, so some old ones
+# always survive. The server logs each project's ages when it reads this file. A project without a line has no
+# backups; removing a line leaves its backups untouched. Decimals are allowed. Lines starting with # are comments.
+# Saved changes apply at once. The backups go to backups/<project>/ (restoring: see the README).
+#
+# Example (commented out):
+#   MyProject   5   8   30

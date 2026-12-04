@@ -1,0 +1,19 @@
+# Trackertron2000 remote tracker: the keys.
+#
+# One line per access:
+#   KEY   PERMISSION   PROJECT   NAME
+#
+#   KEY:        a secret of your choice: no spaces, printable ASCII, not starting with #
+#   PERMISSION: W (read and write) or R (read only), either case
+#   PROJECT:    the project's folder under projects/: letters, digits, - and _
+#   NAME:       the user, the rest of the line (spaces allowed); compared ignoring case
+#
+# A request runs only when its key, its project and its --user match one line. A key may be shared by several names
+# of the same project (whoever holds it can write as any of them), never by two projects. A malformed line is
+# skipped and logged by its number, never its key. Lines starting with # are comments. Saved changes apply at once.
+#
+# A key, in PowerShell:
+#   [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) -replace '[+/=]', ''
+#
+# Example (commented out):
+#   REPLACE_WITH_A_KEY   W   MyProject   Lara
