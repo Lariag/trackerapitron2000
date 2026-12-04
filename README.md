@@ -160,6 +160,44 @@ The logs (`podman logs trackerapitron2000`) have one line per request: user, pro
 
 A key, in PowerShell: `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) -replace '[+/=]', ''`.
 
+## Backups
+
+The server backs up the projects listed in `DATA_DIR/backups.txt`, written by hand like the keys file (`#` starts a
+comment line). One line per project:
+
+```
+# project              every (hours)   keep   days
+PruebaPhysicsworld1    5               8      30
+```
+
+- **every**: the least time between two backups, in hours. A backup is only taken when the project changed since its
+  last one.
+- **keep**: how many backups are kept at most (2 or more).
+- **days**: the oldest age a backup is kept to; anything older is removed.
+
+The kept backups are not the latest ones: their ages are spread from the interval to the oldest age, each a constant
+ratio older than the one before (the ratio is whatever makes `keep` steps reach `days`; with the line above it is
+about 2: 5 h, 10 h, 21 h, 42 h, 3.6 d, 7.2 d, 14.8 d, 30 d). So damage noticed late can still be undone from an older
+backup. The ages are where the kept backups aim, not exact: each age band keeps its oldest backup, and a band can be
+empty for a while until a younger backup ages into it. The server logs each project's ages when it reads the file,
+and every backup taken or removed.
+
+A project without a line has no backups; removing a line leaves that project's backups untouched. Decimals are allowed,
+and changes apply without a restart. The backups are `DATA_DIR/backups/<project>/tracker_<date>_<time>Z.db.gz` (the
+time in UTC), the project's database compressed, copied while no command runs on it. They are reached only from the
+server's folder.
+
+**Restoring a backup:**
+
+```sh
+podman stop trackerapitron2000
+cd DATA_DIR/projects/PROJECT
+cp tracker.db tracker.db.before-restore
+gunzip -c ../../backups/PROJECT/tracker_YYYYMMDD_HHMMSSZ.db.gz > tracker.db
+rm -f tracker.dump.sql              # rebuilt from the database by the next write
+podman start trackerapitron2000
+```
+
 ## Tests
 
 `python Tests/test_e2e.py [--source PATH_TO_A_TRACKER_FOLDER]`, with the tracker's Python environment: builds and

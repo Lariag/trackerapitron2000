@@ -12,6 +12,8 @@ builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(services => new KeyRing(settings.KeysFile, services.GetRequiredService<ILogger<KeyRing>>()));
 builder.Services.AddSingleton<TrackRunner>();
 builder.Services.AddSingleton<Favicons>();
+builder.Services.AddSingleton<Backups>();
+builder.Services.AddHostedService<BackupScheduler>();
 builder.Services.AddSingleton<Requests>();
 // Replies compressed: a list with every note's text is a few MB of JSON, a fraction of that compressed. The page and
 // the API share one origin and the key is no cookie, so compressing over HTTPS gives nothing away.

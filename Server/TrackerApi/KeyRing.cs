@@ -19,9 +19,7 @@ public sealed partial class KeyRing(string path, ILogger<KeyRing> logger)
     /// key's line lets it write.</summary>
     public sealed record Access(string Name, string Project, bool CanWrite);
 
-    private readonly Lock _lock = new();
-    private List<Entry> _entries = [];
-    private (DateTime, long)? _stamp;
+    private readonly WatchedFile<List<Entry>> _file = new(path, lines => Parse(lines, logger));
 
     /// <summary>A project name: what a folder of the data can be called, so no path can be made from one.</summary>
     [GeneratedRegex("^[A-Za-z0-9_-]+$")]
@@ -35,7 +33,7 @@ public sealed partial class KeyRing(string path, ILogger<KeyRing> logger)
             return null;
         var given = Encoding.UTF8.GetBytes(key);
         Access? found = null;
-        foreach (var entry in Current())
+        foreach (var entry in _file.Current())
         {
             // Every line of this user is compared in fixed time: how long it takes says nothing of the key.
             if ((project is null || entry.Project == project)
@@ -46,58 +44,38 @@ public sealed partial class KeyRing(string path, ILogger<KeyRing> logger)
         return found;
     }
 
-    // The entries, read again when the file changed since the last read; none while the file is missing.
-    private List<Entry> Current()
-    {
-        lock (_lock)
-        {
-            var info = new FileInfo(path);
-            (DateTime, long)? stamp = info.Exists ? (info.LastWriteTimeUtc, info.Length) : null;
-            if (stamp != _stamp)
-            {
-                _entries = stamp is null ? [] : Parse(File.ReadAllLines(path));
-                _stamp = stamp;
-                logger.LogInformation("keys file read: {Count} entries", _entries.Count);
-            }
-            return _entries;
-        }
-    }
-
-    // Parse the lines: blank ones and comments ignored; a malformed line (missing fields, no W or R permission, a
+    // Parse the lines (blank ones and comments already left out by WatchedFile): a malformed line (missing fields, no W or R permission, a
     // project that is not a plain name) or a key already used for another project is skipped and logged, by line
     // number only: never its key.
-    private List<Entry> Parse(string[] lines)
+    private static List<Entry> Parse(IReadOnlyList<(int Number, string Line)> lines, ILogger logger)
     {
         var entries = new List<Entry>();
         // The project of each key: a key may be shared by several names, always of one project.
         var keys = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var i = 0; i < lines.Length; i++)
+        foreach (var (number, line) in lines)
         {
-            var line = lines[i].Trim();
-            // Only whole lines are comments, as a name may hold a #.
-            if (line.Length == 0 || line.StartsWith('#'))
-                continue;
             var fields = line.Split(' ', 4, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var permission = fields.Length > 1 ? fields[1].ToUpperInvariant() : "";
             if (fields.Length < 4 || permission is not ("W" or "R"))
             {
-                logger.LogWarning("keys file line {Line} skipped: expected 'key W|R project name'", i + 1);
+                logger.LogWarning("keys file line {Line} skipped: expected 'key W|R project name'", number);
                 continue;
             }
             var (key, project, name) = (fields[0], fields[2], fields[3]);
             if (!ProjectName().IsMatch(project))
             {
-                logger.LogWarning("keys file line {Line} skipped: a project is letters, digits, - and _", i + 1);
+                logger.LogWarning("keys file line {Line} skipped: a project is letters, digits, - and _", number);
                 continue;
             }
             if (keys.TryGetValue(key, out var known) && known != project)
             {
-                logger.LogWarning("keys file line {Line} skipped: its key is already used for another project", i + 1);
+                logger.LogWarning("keys file line {Line} skipped: its key is already used for another project", number);
                 continue;
             }
             keys[key] = project;
             entries.Add(new Entry(Encoding.UTF8.GetBytes(key), permission == "W", project, name));
         }
+        logger.LogInformation("keys file read: {Count} entries", entries.Count);
         return entries;
     }
 }

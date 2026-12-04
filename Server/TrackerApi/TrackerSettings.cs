@@ -17,11 +17,17 @@ public sealed class TrackerSettings
     /// <summary>The longest a request may take, waiting for its project included; then its command is killed.</summary>
     public int TimeoutSeconds { get; set; } = 30;
 
+    /// <summary>How often the backups are looked at (a backup due, old ones to remove), in seconds.</summary>
+    public double BackupCheckSeconds { get; set; } = 60;
+
     /// <summary>The least time between two regenerations of a project's icon, in minutes.</summary>
     public double FaviconMinutes { get; set; } = 10;
 
     public string KeysFile => Path.Combine(DataDir, "keys.txt");
     public string ProjectsDir => Path.Combine(DataDir, "projects");
+    /// <summary>The backup plans (written by hand) and where the backups go, one folder per project.</summary>
+    public string BackupsFile => Path.Combine(DataDir, "backups.txt");
+    public string BackupsDir => Path.Combine(DataDir, "backups");
     public string TrackScript => Path.Combine(TrackerDir, "Tracker", "track.py");
     /// <summary>Where each project's icon is kept: generated, never part of a project's tracker.</summary>
     public string CacheDir => Path.Combine(DataDir, "cache");

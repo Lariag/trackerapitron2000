@@ -22,6 +22,9 @@ Index:
 - favicon: asked with the key (none: refused); a project's own icon made on the first request, kept in the data's
   cache folder (never the project's), its slices from the project's items; made again after an add or a delete only
   when old enough; a project not initialized gets the default icon; a read-only key gets it too
+- backups: a plan's first backup (the database, compressed); none when the project did not change, one after a change;
+  thinned to the plan's count, none older than its days, the newest kept; a project without a line has none; a removed
+  line leaves its backups; a malformed line logged
 - refusals: raw export, server paths in file arguments, an out-of-range file, no user, two users, a shortened
   option, `--dir` ignored; init: an existing project, a registered new one (created, in its language), an
   unregistered one, a name that is a path; any other command on a project not initialized
@@ -33,6 +36,7 @@ Index:
 - GUI: the GUI's CLI bridge with --cli (the client) reads what it reads locally
 """
 import argparse
+import gzip
 import json
 import math
 import os
@@ -46,6 +50,7 @@ import threading
 import time
 import unittest
 import urllib.error
+from datetime import datetime, timedelta, timezone
 import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -156,7 +161,7 @@ class RemoteTrackerTest(unittest.TestCase):
         cls.server = subprocess.Popen(
             ["dotnet", SERVER_DLL, "--urls", cls.url, f"--Tracker:DataDir={cls.data}",
              f"--Tracker:TrackerDir={TRACKER_HOME}", f"--Tracker:Python={PYTHON}",
-             f"--Tracker:FaviconMinutes={FAVICON_MINUTES}"],
+             f"--Tracker:FaviconMinutes={FAVICON_MINUTES}", "--Tracker:BackupCheckSeconds=1"],
             cwd=os.path.dirname(SERVER_DLL), stdout=cls.server_log, stderr=subprocess.STDOUT)
         for _ in range(150):
             try:
@@ -430,6 +435,66 @@ class RemoteTrackerTest(unittest.TestCase):
         fresh = os.path.join(self.data, "projects", "Fresh")
         if not os.path.exists(fresh):
             self.assertEqual(self.icon("Fresh"), default)
+
+    # --- backups ---
+
+    def write_backups(self, text):
+        with open(os.path.join(self.data, "backups.txt"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def backup_files(self, project="Small"):
+        folder = os.path.join(self.data, "backups", project)
+        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+    def wait_for(self, condition, seconds=20):
+        for _ in range(int(seconds / 0.25)):
+            if condition():
+                return True
+            time.sleep(0.25)
+        return False
+
+    def test_backups(self):
+        # Every 1.8 s, 3 kept, none older than 0.0004 days (34.6 s): seconds, so the test runs in seconds.
+        plan = "# test plan\nSmall 0.0005 3 0.0004\nbroken line\n"
+        folder = os.path.join(self.data, "backups", "Small")
+        try:
+            self.write_backups(plan)
+            self.assertTrue(self.wait_for(lambda: len(self.backup_files()) == 1), self.backup_files())
+            first = os.path.join(self.data, "backups", "Small", self.backup_files()[0])
+            with gzip.open(first, "rb") as f, open(os.path.join(self.data, "projects", "Small", "tracker.db"), "rb") as g:
+                self.assertEqual(f.read(), g.read())  # the database itself, compressed
+            with open(first, "rb") as f:
+                sample = f.read()  # for the old backups put in by hand below (the first itself is thinned in time)
+
+            def put(file_name):
+                with open(os.path.join(folder, file_name), "wb") as f:
+                    f.write(sample)
+            time.sleep(4)  # more than the interval, nothing changed: no new backup
+            self.assertEqual(len(self.backup_files()), 1)
+            self.assertEqual(self.remote("Small", "note", "1", "a change to back up")[0], 0)
+            self.assertTrue(self.wait_for(lambda: len(self.backup_files()) == 2), self.backup_files())
+            # Older backups put in by hand: those past the oldest age go, and at most 3 stay, the newest among them.
+            now = datetime.now(timezone.utc)
+            name = lambda seconds: "tracker_" + (now - timedelta(seconds=seconds)).strftime("%Y%m%d_%H%M%S") + "Z.db.gz"
+            for seconds in (8, 14, 20, 26, 60):
+                put(name(seconds))
+            newest = self.backup_files()[-1]
+            self.assertTrue(self.wait_for(lambda: len(self.backup_files()) <= 3 and name(60) not in self.backup_files()),
+                            self.backup_files())
+            self.assertIn(newest, self.backup_files())
+            self.assertEqual(self.backup_files("Physics"), [])  # no line, no backups
+            # The line removed: the backups stay as they are, even one past the oldest age.
+            self.write_backups("# no plans\n")
+            time.sleep(1.5)
+            put(name(90))
+            kept = self.backup_files()
+            time.sleep(3)
+            self.assertEqual(self.backup_files(), kept)
+            log = open(os.path.join(self.temp, "server.log"), encoding="utf-8").read()
+            self.assertIn("backups file line 3 skipped", log)
+            self.assertIn("backups of Small: every 0.0005 h, kept at ages", log)
+        finally:
+            self.write_backups("")
 
     # --- refusals ---
 
