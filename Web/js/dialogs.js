@@ -2,6 +2,7 @@
 // (versions with the old bodies), the report; and the login.
 import { CLOSED, CliError, TYPES, fileStamp, saveFile, session, tracker } from "./api.js";
 import { paintChosen } from "./colours.js";
+import { addSheetClose, placeSheet } from "./layout.js";
 import { SECTION_LEVEL, loadTypeSections, sectionProblem, template } from "./sections.js";
 import { renderDiff } from "./diff.js";
 import { escape, show } from "./markdown.js";
@@ -37,6 +38,9 @@ function modal(dialog, dismissable = true) {
       if (dismissable) closeDialog(dialog);
     };
     dialog.returnValue = "";
+    // A phone's small dialog: a sheet from the edge nearest to what opened it, with a close button when it may be closed.
+    if (dismissable && !dialog.classList.contains("big")) addSheetClose(dialog, () => closeDialog(dialog));
+    placeSheet(dialog);
     dialog.showModal();
   });
 }

@@ -451,6 +451,8 @@ button.active-chip { border-width: 1px; }
 /* --- A phone (a narrow touch screen) --- */
 .on-phone { display: none; }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes sheet-down { from { transform: translateY(-100%); } to { transform: none; } }
+.menu > .sheet-close, dialog > .sheet-close { display: none; }
 @media (max-width: 800px) and (hover: none) and (pointer: coarse) {
   .on-phone { display: inline-block; }
   .off-phone { display: none; }
@@ -475,6 +477,14 @@ button.active-chip { border-width: 1px; }
           z-index: 50; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35); animation: sheet-up 0.18s ease-out; }
   dialog:not(.big), #add-dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 14px 14px 0 0;
                                   animation: sheet-up 0.18s ease-out; }
+  /* A sheet opened from the screen's upper half comes from the top. Each has a close button at its corner. */
+  .menu.from-top { top: 0; bottom: auto; border-radius: 0 0 14px 14px; padding-top: calc(14px + env(safe-area-inset-top));
+                   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); animation: sheet-down 0.18s ease-out; }
+  dialog.from-top:not(.big), #add-dialog.from-top { margin: 0 0 auto; border-radius: 0 0 14px 14px; animation: sheet-down 0.18s ease-out; }
+  .menu > .sheet-close, dialog > .sheet-close { display: block; background: none; border: none; color: var(--muted);
+                                                 font-size: 18px; line-height: 1; padding: 6px 10px; min-height: 0; }
+  .menu > .sheet-close { align-self: flex-end; margin: -6px -6px 0 0; }
+  dialog > .sheet-close { position: absolute; top: 6px; right: 6px; }
   /* The login, the page's first screen, at the top instead: nothing above it, and its fields clear of the keyboard. */
   #login-dialog { margin: 0 0 auto; border-radius: 0 0 14px 14px; animation: none; }
 }

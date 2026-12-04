@@ -250,7 +250,7 @@ export class ItemView {
     $("children").textContent = `${kids} ${kids === 1 ? "child" : "children"}`;
     // The last change on the line; the creation with it in the tooltip and the popup, aligned to compare.
     $("dates").textContent = `v${item.version} ${item.changed}${by(item.changed_by)}`;
-    $("dates").title = $("dates-popup").textContent = datesText(item);
+    $("dates").title = $("dates-text").textContent = datesText(item);
     // Closing it in this edit: room for a final note.
     $("final-note-row").hidden = !(editing && CLOSED.includes(value.status) && !CLOSED.includes(item.status));
     $("final-note").value = editing ? this.edit.finalNote : "";
@@ -287,7 +287,8 @@ export class ItemView {
         return () => { title.style.flex = title.style.width = ""; };
       },
     });
-    $("item-more").hidden = ![...$("item-menu").children].some(entry => !entry.hidden && getComputedStyle(entry).display !== "none");
+    $("item-more").hidden = ![...$("item-menu").children].some(entry => !entry.classList.contains("sheet-close") && !entry.hidden
+      && getComputedStyle(entry).display !== "none");
   }
 
   // The width the title needs to show whole, as its box draws it (its font, padding and border), at least its minimum.
