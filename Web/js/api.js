@@ -52,17 +52,33 @@ export const session = {
   },
 };
 
+// How long a request may go unanswered before the page says so, instead of waiting for ever (a command's run is cut at
+// 30 s by the server); a file (the database, the export) gets longer.
+const TIMEOUT_S = 60, FILE_TIMEOUT_S = 600;
+
 // One POST to the API with the session's key; the reply's JSON, or the raw response for a file (`raw`).
 async function post(endpoint, args, { stdin = null, raw = false } = {}) {
+  const seconds = raw ? FILE_TIMEOUT_S : TIMEOUT_S, controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), seconds * 1000);
+  try {
+    return await send(endpoint, args, stdin, raw, controller.signal, seconds);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function send(endpoint, args, stdin, raw, signal, seconds) {
   let response;
   try {
     response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session.key}` },
       body: JSON.stringify({ args: ["--user", session.user, ...args.map(String)], stdin }),
+      signal,
     });
   } catch (error) {
-    throw new CliError(`cannot reach the tracker server (${error.message})`);
+    throw new CliError(signal.aborted ? `the tracker server did not answer in ${seconds} s`
+      : `cannot reach the tracker server (${error.message})`);
   }
   if (response.status === 401) throw new LoginNeeded("not allowed: log in again");
   const type = response.headers.get("Content-Type") ?? "";

@@ -32,6 +32,7 @@ body {
 .big-text { font-size: 18px; }
 .grow { flex: 1; }
 .error { color: var(--bug); margin: 0; }
+#statusbar.error-line { color: var(--bug); }
 .heading { color: var(--muted); font-weight: 600; font-size: 11px; letter-spacing: 1px; }
 .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .column { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
@@ -297,6 +298,7 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   .handle.vertical::after { inset: 0 -10px; }
   .handle.horizontal::after { inset: -10px 0; }
   #statusbar:empty { display: none; }
+  #statusbar { white-space: normal; }
   .key { display: none; }
   .avatar { width: 30px; height: 30px; }
 }
@@ -342,6 +344,7 @@ dialog.big[open] { display: flex; flex-direction: column; gap: 8px; }
   .dialog-split { flex-direction: column; }
   #history-lists { flex: 0 0 35%; }
   #user-label { display: none; }
+  #user-button { padding: 3px; }  /* the picture alone: the same room on every side */
 }
 #user-who { white-space: pre-line; }
 
@@ -368,9 +371,11 @@ body.read-only :is(#edit, #cancel, #save, #delete, #restore, #add-section, #new,
 :root[data-theme="light"] dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 
 /* The icon next to the name in the header. */
-#brand { display: inline-flex; align-items: center; gap: 6px; }
+/* The name always shows: + New goes into the menu first; only a toolbar too narrow even then shortens it. */
+#brand { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+#brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* As tall as the toolbar's buttons: it nearly fills the bar from top to bottom. */
-#brand-icon { width: 28px; height: 28px; }
+#brand-icon { width: 28px; height: 28px; flex: none; }
 @media (pointer: coarse) { #brand-icon { width: 38px; height: 38px; } }
 
 /* The user menu's rows. */
@@ -419,13 +424,10 @@ button.inside#key-eye.shown { opacity: 1; }
 .diff-cut { color: var(--muted); }
 .check-inline.disabled { color: var(--muted); cursor: default; }
 
-/* A narrow window's toolbar: no extra room around + New and the user's button. A phone's: the icon without the name. */
+/* A narrow window's toolbar: no extra room around + New and the user's button. */
 @media (max-width: 800px) {
   #new { margin-right: 0; }
   #user-menu { margin-left: 0; }
-}
-@media (max-width: 800px) and (hover: none) and (pointer: coarse) {
-  #brand-name { display: none; }
 }
 
 /* --- A narrow window (a phone, or a desktop window made small) --- */
@@ -473,4 +475,6 @@ button.active-chip { border-width: 1px; }
           z-index: 50; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35); animation: sheet-up 0.18s ease-out; }
   dialog:not(.big), #add-dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 14px 14px 0 0;
                                   animation: sheet-up 0.18s ease-out; }
+  /* The login, the page's first screen, at the top instead: nothing above it, and its fields clear of the keyboard. */
+  #login-dialog { margin: 0 0 auto; border-radius: 0 0 14px 14px; animation: none; }
 }

@@ -11,6 +11,7 @@
   <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="favicon-180.png">
   <link rel="stylesheet" href="style.css">
+  <script src="js/errors.js"></script>
   <script src="js/prefs.js"></script>
   <script src="vendor/marked.umd.js"></script>
   <script src="vendor/purify.min.js"></script>
@@ -192,9 +193,9 @@
   <dialog id="login-dialog">
     <form id="login-form" class="form">
       <h2>Trackertron2000</h2>
-      <label>User <input id="login-user" autocomplete="username" required></label>
+      <label>User <input id="login-user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
       <label>Key <span class="with-button">
-        <input id="login-key" type="password" autocomplete="current-password" required>
+        <input id="login-key" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
         <button id="key-eye" type="button" class="inside" title="Show the key" aria-label="Show the key">&#128065;</button>
       </span></label>
       <label>Email <span class="hint">optional, only for your Gravatar picture; kept in this browser, never sent to the server</span>

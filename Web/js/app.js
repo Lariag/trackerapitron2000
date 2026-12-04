@@ -18,11 +18,15 @@ let statusTimer = null;
 // The status bar's resting text: the shortcuts, where there is a keyboard and a mouse; nothing on a touch screen.
 const restingStatus = () => (matchMedia("(pointer: fine)").matches ? SHORTCUTS : "");
 
-// A message in the status bar for a while, then its resting text again.
-function status(message, ms = 6000) {
+// A message in the status bar for a while (`error`: in red), then its resting text again.
+function status(message, ms = 6000, error = false) {
   $("statusbar").textContent = message;
+  $("statusbar").classList.toggle("error-line", error);
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => { $("statusbar").textContent = restingStatus(); }, ms);
+  statusTimer = setTimeout(() => {
+    $("statusbar").textContent = restingStatus();
+    $("statusbar").classList.remove("error-line");
+  }, ms);
 }
 
 // The item's pane shows only while an item is open (`item-open`): with none, the list takes the whole window (on a
@@ -191,8 +195,14 @@ $("back").addEventListener("click", () => history.back());
 $("forward").addEventListener("click", () => history.forward());
 $("new").addEventListener("click", newItem);
 $("new-entry").addEventListener("click", newItem);
-// + New on the toolbar while it fits, else in the More menu (a narrow window).
-const fitToolbar = () => fitActions($("toolbar"), [[$("new"), $("new-entry")]]);
+// + New on the toolbar while it fits, else in the More menu (a narrow window); measured with the name at its whole width,
+// which only shortens when even that is not enough.
+const fitToolbar = () => fitActions($("toolbar"), [[$("new"), $("new-entry")]], {
+  prepare: () => {
+    $("brand").style.flexShrink = "0";
+    return () => { $("brand").style.flexShrink = ""; };
+  },
+});
 new ResizeObserver(fitToolbar).observe($("toolbar"));
 $("export").addEventListener("click", exportAll);
 $("download-db").addEventListener("click", async () => {
@@ -315,7 +325,7 @@ window.addEventListener("unhandledrejection", event => {
   if (event.reason instanceof LoginNeeded) {
     session.forget();
     start("Your key is no longer accepted: log in again.");
-  } else status(String(event.reason?.message ?? event.reason));
+  } else status(`Error: ${event.reason?.message ?? event.reason}`, 30000, true);
 });
 
 // --- the login, then the window ---
@@ -354,6 +364,8 @@ async function check(user, key, email, remember) {
 async function start(message = "") {
   let ready = false;
   if (!message && session.load()) {
+    // Each step of the start said in the status bar, so a step that hangs shows which it is.
+    $("statusbar").textContent = "Checking your login…";
     try {
       await whoAmI();
       ready = true;
@@ -370,8 +382,9 @@ async function start(message = "") {
   await applyAccess();
   showProjectIcon();
   document.title = `${APP_NAME} — ${session.user} · ${session.project}`;
-  $("statusbar").textContent = restingStatus();
+  $("statusbar").textContent = "Loading the items…";
   await list.refresh();
+  $("statusbar").textContent = restingStatus();
   await followAddress();
   updateNavigation();
 }
