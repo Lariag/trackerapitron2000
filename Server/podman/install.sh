@@ -25,7 +25,13 @@ fi
 podman build -f "$here/Containerfile" -t "$NAME" "$repo"
 podman rm -f "$NAME" >/dev/null 2>&1 || true
 # :Z relabels the folders for SELinux hosts; harmless elsewhere.
+# The health check asks the API's /health every minute (after 30 s to start); three failures in a row mark the
+# container unhealthy and restart it (podman 4.3 or newer): a server that hangs without exiting, which
+# --restart=always alone does not notice. podman ps shows (healthy) or (unhealthy).
 podman run -d --name "$NAME" --restart=always \
+    --health-cmd 'python3 -c "import sys, urllib.request as u; sys.exit(u.urlopen(\"http://127.0.0.1:8080/health\", timeout=4).read() != b\"up\")"' \
+    --health-interval 60s --health-timeout 5s --health-retries 3 --health-start-period 30s \
+    --health-on-failure restart \
     -p "$PORT:8080" \
     -v "$DATA_DIR:/data:Z" \
     -v "$CLI_DIR:/cli:Z" \

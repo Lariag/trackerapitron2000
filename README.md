@@ -141,8 +141,11 @@ sh Server/podman/install.sh
 ```
 
 `install.sh` makes the data folder (an empty `keys.txt`, mode 600), clones trackertron2000 into the cli folder,
-builds the image, starts the container (`--restart=always`) and waits for `/health`. To start it at boot with
-rootless podman: `systemctl --user enable podman-restart.service` and `loginctl enable-linger $USER`.
+builds the image, starts the container (`--restart=always`, a health check that restarts it if it stops answering)
+and waits for `/health`. It starts at boot the way your server already starts its `--restart=always` containers.
+Only if nothing does that yet (rootless podman): `systemctl --user enable podman-restart.service` starts every
+container of your user created with `--restart=always`, and `loginctl enable-linger $USER` keeps your user's
+services running with nobody logged in. Both affect all your containers, not only this one.
 `sh Server/podman/update.sh` pulls both repositories and reinstalls; the data is never touched.
 
 To move a project's tracker onto the server, copy its `tracker.db` (or its `tracker.dump.sql`),
