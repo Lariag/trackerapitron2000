@@ -1,0 +1,174 @@
+<!doctype html>
+<!-- Trackertron2000, the tracker's web GUI: the desktop GUI (trackertron2000's TrackerGui) in a browser, served by the remote tracker's
+     API, every read and write a call to it. Left, the items with instant filters; right, the selected item. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trackertron2000</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/marked.umd.js"></script>
+  <script src="vendor/purify.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header id="toolbar">
+    <button id="back" title="Back (Alt+Left, the mouse's back button)">&#9664; Back</button>
+    <button id="forward" title="Forward (Alt+Right)">Forward &#9654;</button>
+    <span id="brand">Trackertron2000</span>
+    <span class="grow"></span>
+    <div id="user-menu">
+      <button id="user-button" title="Account"><span class="avatar"><img id="avatar-picture" alt="" hidden><span id="avatar-letter">?</span></span><span id="user-label"></span></button>
+      <div id="user-popup" class="menu" hidden>
+        <div id="user-who" class="muted"></div>
+        <button id="logout">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="split">
+    <!-- The list: search, chips, filters and the table. -->
+    <section id="list-pane" class="pane">
+      <input id="search" type="search" placeholder="Search: every word must appear in title, subject, body or notes  (Ctrl+F)">
+      <div id="chips" class="row"></div>
+      <div class="row">
+        <select id="subject-filter"></select>
+        <button id="order" class="toggle checked" title="Doing first, then the ranked items by rank; the rest after, by id. Children follow their parent">Next order</button>
+        <button id="only-questions" class="toggle" title="Only the items with an unanswered question, closed ones included">&#10067; Questions</button>
+        <button id="show-closed" class="toggle" title="Include done and dropped items">Closed</button>
+        <button id="show-deleted" class="toggle" title="The deleted items instead">Deleted</button>
+        <span class="grow"></span>
+        <button id="new" title="New item">+ New</button>
+        <button id="export" title="Every item as markdown files, downloaded as a zip">Export</button>
+        <button id="report" title="The statistics: totals, completion times, questions, top lists">Report</button>
+      </div>
+      <div id="table-box" tabindex="0">
+        <table id="items">
+          <thead><tr><th class="num">rank</th><th class="num">#</th><th>type</th><th>status</th><th>subject</th><th class="title-col">title</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="handle vertical" data-split="main"></div>
+
+    <!-- The item: header, fields, family, body (outline | editor or preview | references), notes. -->
+    <section id="view-pane" class="pane disabled">
+      <div class="row">
+        <button id="to-list" class="phone-only" title="Back to the list">&#9664; List</button>
+        <span id="item-id" class="muted mono big"></span>
+        <input id="title" class="title" placeholder="Title" readonly>
+        <button id="edit-toggle" class="toggle" title="Switch between viewing the item (rendered) and editing it">Edit<span class="key">  Ctrl+E</span></button>
+        <button id="done" class="primary" title="Close as done (Ctrl+Shift+D)">Done</button>
+        <button id="drop" title="Close as dropped">Drop</button>
+        <button id="restore" hidden>Restore</button>
+        <button id="delete" class="danger" title="Logical delete: hidden, history kept">Delete</button>
+        <button id="history">History</button>
+        <button id="reload" title="Reload this item (Ctrl+R)">Reload</button>
+        <button id="refs-toggle" class="toggle" title="Show what this item mentions and what mentions it">References</button>
+      </div>
+      <div class="row fields">
+        <label class="heading" for="type">TYPE</label><select id="type"></select>
+        <label class="heading" for="status">STATUS</label><select id="status"></select>
+        <label class="heading" for="subject">SUBJECT</label><input id="subject" class="short" placeholder="subject">
+        <label class="heading" for="rank">RANK</label><input id="rank" type="number" min="0" max="999" class="tiny" title="Position in the next order; 0 = backlog">
+        <label class="heading" for="parent">PARENT</label><input id="parent" type="number" min="0" class="tiny" title="The parent item's id; 0 = none"><span id="parent-link"></span>
+        <span class="grow"></span>
+        <span id="dates" class="muted"></span>
+      </div>
+      <div id="family" class="muted" hidden></div>
+
+      <div id="item-split">
+        <div id="body-split">
+          <div id="outline-box" class="column">
+            <div class="row"><span class="heading">SECTIONS</span><span class="grow"></span><button id="add-section" class="small" title="Add a subsection">+</button></div>
+            <ul id="outline" class="list"></ul>
+          </div>
+          <div class="handle vertical" data-split="outline"></div>
+          <div id="editor-box" class="column" hidden>
+            <div class="row"><span class="heading">BODY</span><span id="dirty" class="muted" hidden>unsaved</span><span class="grow"></span><button id="save" class="primary" disabled>Save<span class="key">  Ctrl+S</span></button></div>
+            <textarea id="editor" class="mono" spellcheck="false"></textarea>
+          </div>
+          <div id="preview" class="rendered"></div>
+          <div class="handle vertical" data-split="refs" hidden></div>
+          <div id="refs-box" class="column" hidden>
+            <span class="heading">REFERENCES</span>
+            <ul id="refs" class="list"></ul>
+          </div>
+        </div>
+        <div class="handle horizontal" data-split="notes"></div>
+        <div id="notes-box" class="column">
+          <span class="heading">NOTES</span>
+          <div id="notes" class="rendered"></div>
+          <div id="note-row" class="row" hidden>
+            <textarea id="note-input" placeholder="Add a note...  Ctrl+Enter"></textarea>
+            <button id="add-note">Add note</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="statusbar"></footer>
+
+  <!-- Dialogs. -->
+  <dialog id="login-dialog">
+    <form id="login-form" class="form">
+      <h2>Trackertron2000</h2>
+      <label>User <input id="login-user" autocomplete="username" required></label>
+      <label>Key <input id="login-key" type="password" autocomplete="current-password" required></label>
+      <label>Email <span class="hint">optional, only for your Gravatar picture; kept in this browser, never sent to the server</span>
+        <input id="login-email" type="email" autocomplete="email"></label>
+      <label class="check"><input id="login-remember" type="checkbox" checked> Remember me on this browser</label>
+      <p id="login-error" class="error" hidden></p>
+      <div class="buttons"><button class="primary" type="submit">Log in</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="add-dialog">
+    <form id="add-form" class="form wide">
+      <h2>New item</h2>
+      <label>Type <select id="add-type"></select></label>
+      <label>Title <input id="add-title" placeholder="What is it?"></label>
+      <label>Subject <input id="add-subject" list="subjects"></label>
+      <datalist id="subjects"></datalist>
+      <label class="check"><input id="add-draft" type="checkbox"> Draft (still being defined)</label>
+      <label class="check"><input id="add-first" type="checkbox"> Put it first in the next order</label>
+      <label>Body <textarea id="add-body" placeholder="Body (markdown), optional: empty gives the type's sections, and any body must keep them"></textarea></label>
+      <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary" type="submit">OK</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="section-dialog">
+    <form id="section-form" class="form">
+      <h2>Add subsection</h2>
+      <label>Title <input id="section-title" placeholder="Subsection title"></label>
+      <label>Level <input id="section-level" type="number" min="3" max="6" value="3"></label>
+      <label>Where <select id="section-where"></select></label>
+      <label>Content <textarea id="section-body" placeholder="Content (markdown), optional"></textarea></label>
+      <div class="buttons"><button type="button" data-close>Cancel</button><button class="primary" type="submit">OK</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="history-dialog" class="big">
+    <div class="dialog-head"><h2 id="history-title"></h2><span class="grow"></span><button data-close>Close</button></div>
+    <div class="dialog-split">
+      <ul id="history-versions" class="list mono"></ul>
+      <div id="history-view" class="rendered"></div>
+    </div>
+  </dialog>
+
+  <dialog id="report-dialog" class="big">
+    <div class="dialog-head"><h2>Report</h2><span class="grow"></span><button data-close>Close</button></div>
+    <pre id="report-text" class="mono"></pre>
+  </dialog>
+
+  <dialog id="ask-dialog">
+    <form id="ask-form" class="form">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <div id="ask-buttons" class="buttons"></div>
+    </form>
+  </dialog>
+</body>
+</html>

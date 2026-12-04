@@ -1,0 +1,21 @@
+# --- .NET ---
+bin/
+obj/
+*.user
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+
+# --- Local configuration: never in git (addresses, ports, keys) ---
+remote.json
+keys.txt
+server.env
+appsettings.*.json
+
+# --- Editors and OS ---
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+Desktop.ini

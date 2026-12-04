@@ -1,0 +1,149 @@
+// The bridge to the remote tracker's API, as the desktop GUI's cli.py is to the CLI: every read and write is one
+// tracker command line sent to the server (the reads with --json), as the logged-in user. Also the login itself:
+// the user and key, kept in this browser (remembered) or in this tab only, and the project they open.
+
+export const TYPES = ["spec", "feature", "bug", "debt", "problem"];
+export const STATUSES = ["draft", "open", "doing", "postponed", "done", "dropped"];
+export const CLOSED = ["done", "dropped"];
+
+// Whether an item can hold a rank, the CLI's rule: open/doing, or a spec, draft or open.
+export function rankable(item) {
+  return ["open", "doing"].includes(item.status) || (item.type === "spec" && item.status === "draft");
+}
+
+// The CLI refused (its one-line message), or the server could not be reached.
+export class CliError extends Error {}
+
+// The key is no longer good (changed or removed on the server): the page asks for a login again.
+export class LoginNeeded extends CliError {}
+
+const STORE_KEY = "tracker.login";
+
+// The login: where it is kept (remembered: this browser's local storage; else this tab's session storage).
+// The email is only for the user's Gravatar picture: it is kept with the login and never sent to the server.
+export const session = {
+  user: null, key: null, email: "", project: null,
+
+  load() {
+    const saved = localStorage.getItem(STORE_KEY) ?? sessionStorage.getItem(STORE_KEY);
+    if (!saved) return false;
+    ({ user: this.user, key: this.key, email: this.email = "" } = JSON.parse(saved));
+    return Boolean(this.user && this.key);
+  },
+
+  save(user, key, email, remember) {
+    localStorage.removeItem(STORE_KEY);
+    sessionStorage.removeItem(STORE_KEY);
+    Object.assign(this, { user, key, email });
+    (remember ? localStorage : sessionStorage).setItem(STORE_KEY, JSON.stringify({ user, key, email }));
+  },
+
+  forget() {
+    localStorage.removeItem(STORE_KEY);
+    sessionStorage.removeItem(STORE_KEY);
+    this.user = this.key = this.project = null;
+    this.email = "";
+  },
+};
+
+// One POST to the API with the session's key; the reply's JSON, or the raw response for a file (`raw`).
+async function post(endpoint, args, { stdin = null, raw = false } = {}) {
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session.key}` },
+      body: JSON.stringify({ args: ["--user", session.user, ...args.map(String)], stdin }),
+    });
+  } catch (error) {
+    throw new CliError(`cannot reach the tracker server (${error.message})`);
+  }
+  if (response.status === 401) throw new LoginNeeded("not allowed: log in again");
+  const type = response.headers.get("Content-Type") ?? "";
+  if (raw && !type.includes("json")) return response;
+  let reply;
+  try {
+    reply = await response.json();
+  } catch {
+    throw new CliError(`unexpected answer from the tracker server (HTTP ${response.status})`);
+  }
+  if (endpoint === "/whoami") return reply;
+  if (reply.exit_code !== 0) throw new CliError((reply.stderr || "unknown error").trim().replace(/^track: /, ""));
+  return reply.stdout;
+}
+
+// Who the session is on the server: its user as the server spells it and its project (and the key checked).
+export async function whoAmI() {
+  const who = await post("/whoami", ["whoami"]);
+  session.user = who.user;
+  session.project = who.project;
+  return who;
+}
+
+// Save a reply's file in the browser's downloads.
+async function saveFile(response, name) {
+  const url = URL.createObjectURL(await response.blob());
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// The tracker's commands, one method each, as the desktop GUI's Tracker class has them.
+export const tracker = {
+  run: (...args) => post("/track", args),
+  query: async (...args) => JSON.parse(await post("/track", ["--json", ...args])),
+
+  // --- reads ---
+  list: (deleted = false) => tracker.query("list", deleted ? "--deleted" : "--all"),
+  // The ids of the items matching a search, by the CLI's rule (same scope as `list`).
+  async searchIds(query, deleted = false) {
+    const rows = await tracker.query("list", deleted ? "--deleted" : "--all", "--search", query);
+    return new Set(rows.map(row => row.item_id));
+  },
+  // The ids of the live items with an unanswered question (`questions`).
+  async openQuestionIds() {
+    return new Set((await tracker.query("questions")).map(row => row.item_id));
+  },
+  // One item, with its texts' references expanded (`expanded_body`, each note's `expanded_text`).
+  show(itemId, { version = null, deleted = false } = {}) {
+    const args = ["show", itemId, "--expand"];
+    if (version !== null) args.push("--version", version);
+    if (deleted) args.push("--deleted");
+    return tracker.query(...args);
+  },
+  history: itemId => tracker.query("history", itemId),
+  refs: itemId => tracker.query("refs", itemId),
+  sections: itemId => tracker.query("sections", itemId),
+  report: async () => JSON.parse(await tracker.run("report")),
+
+  // --- writes ---
+  async add({ type, title, subject = "", status = "open", body = "", rank = null }) {
+    const args = ["add", type, title, "--status", status];
+    if (subject) args.push("--subject", subject);
+    if (body) args.push("--body", body);
+    if (rank) args.push("--rank", rank);
+    return Number((await tracker.run(...args)).trim().replace(/^#/, ""));
+  },
+  set: (itemId, fields) => tracker.run("set", itemId, ...Object.entries(fields).map(([k, v]) => `${k}=${v}`)),
+  note: (itemId, text) => tracker.run("note", itemId, text),
+  close: (itemId, note = null) => tracker.run("close", itemId, ...(note ? [note] : [])),
+  drop: (itemId, note = null) => tracker.run("drop", itemId, ...(note ? [note] : [])),
+  delete: itemId => tracker.run("delete", itemId),
+  restore: itemId => tracker.run("restore", itemId),
+  rank: (itemId, position) => tracker.run("rank", itemId, position),
+  // Add a subsection at the end of the body, or at the end of section `after`.
+  addSection(itemId, { title, level, body = "", after = null }) {
+    const args = ["add-section", itemId, title, "--level", level];
+    if (body) args.push("--body", body);
+    if (after) args.push("--after", after);
+    return tracker.run(...args);
+  },
+  // Every item as markdown files: the server's export, saved as a zip in the browser's downloads.
+  async export() {
+    const response = await post("/export", ["export"], { raw: true });
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "_");
+    await saveFile(response, `tracker_export_${session.project}_${stamp}.zip`);
+  },
+};

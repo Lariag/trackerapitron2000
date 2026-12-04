@@ -1,0 +1,7 @@
+{
+  "project": "PROJECT_NAME",
+  "urls": ["http://LOCAL_NETWORK_ADDRESS:PORT", "https://PUBLIC_ADDRESS"],
+  "keys": {
+    "USER NAME": "KEY"
+  }
+}

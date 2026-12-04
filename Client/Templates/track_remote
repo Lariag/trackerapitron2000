@@ -1,0 +1,26 @@
+#!/bin/sh
+# This project's tracker on the remote tracker server, for POSIX shells (Git Bash): the same commands as `track`,
+# run by the server, as Tracker/track_remote --user NAME <command>. Like `track`, it hands every argument over as
+# typed (multi-line texts inline are safe here). Finds the tracker like `track` (TRACKER_HOME, else tool-path.txt)
+# and the client in remote-tool-path.txt.
+here=$(cd "$(dirname "$0")" && pwd)
+home=${TRACKER_HOME:-$(tr -d '\r' < "$here/tool-path.txt" 2>/dev/null)}
+remote=$(tr -d '\r' < "$here/remote-tool-path.txt" 2>/dev/null)
+if command -v cygpath >/dev/null 2>&1; then
+    [ -n "$home" ] && home=$(cygpath -u "$home")
+    [ -n "$remote" ] && remote=$(cygpath -u "$remote")
+    native() { cygpath -w "$1"; }
+else
+    native() { printf '%s\n' "$1"; }
+fi
+if [ -z "$home" ] || [ ! -f "$home/Tracker/track.py" ]; then
+    echo "track: the tracker is not set up on this machine; run track.init.bat PATH_TO_THE_TRACKER" >&2
+    exit 1
+fi
+if [ -z "$remote" ] || [ ! -f "$remote/Client/track_client.py" ]; then
+    echo "track: the remote tracker is not set up here; run trackerapitron2000's Client/install.py" >&2
+    exit 1
+fi
+. "$home/Tracker/env.sh"
+python=$(tracker_python) || exit 1
+MSYS2_ARG_CONV_EXCL='*' exec "$python" "$(native "$remote/Client/track_client.py")" --dir "$(native "$here")" "$@"

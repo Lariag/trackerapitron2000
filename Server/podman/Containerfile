@@ -1,0 +1,24 @@
+# The remote tracker's server: the .NET API and the Python that runs the tracker CLI. Built from the repository's
+# root (install.sh does it): podman build -f Server/podman/Containerfile -t trackerapitron2000 .
+# At run time it needs two folders: /data (keys.txt and projects/) and /cli (a clone of trackertron2000).
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Server/TrackerApi/ Server/TrackerApi/
+COPY Web/ Web/
+RUN dotnet publish Server/TrackerApi -c Release -o /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# The tracker CLI uses Python's standard library only (sqlite3 included).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /app ./
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    Tracker__DataDir=/data \
+    Tracker__TrackerDir=/cli \
+    Tracker__Python=python3
+EXPOSE 8080
+VOLUME ["/data", "/cli"]
+HEALTHCHECK --interval=60s --timeout=5s CMD python3 -c "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8080/health').read() != b'up')"
+ENTRYPOINT ["dotnet", "TrackerApi.dll"]

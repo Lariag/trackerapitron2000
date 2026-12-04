@@ -1,0 +1,5 @@
+# Shell scripts run on Linux and in Git Bash: always LF. Windows launchers: always CRLF.
+*.sh text eol=lf
+Client/Templates/track_remote text eol=lf
+*.bat text eol=crlf
+Containerfile text eol=lf

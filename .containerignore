@@ -1,0 +1,6 @@
+# Kept out of the image's build: local builds, tests, git.
+**/bin/
+**/obj/
+.git/
+Tests/
+**/__pycache__/
