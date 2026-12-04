@@ -25,7 +25,7 @@ Index:
 - download: the server's database in place, the previous one as tracker.db.old, the local dump rewritten
 - export: the export unzipped locally, the same files as a local export
 - concurrent writes: all land, one at a time, in one project, none lost
-- GUI: the GUI's CLI bridge with --remote reads what it reads locally
+- GUI: the GUI's CLI bridge with --cli (the client) reads what it reads locally
 """
 import argparse
 import json

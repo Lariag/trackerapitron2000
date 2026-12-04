@@ -6,4 +6,4 @@ setlocal
 call "%~dp0find-tracker.bat" || exit /b 1
 call "%TRACKER_HOME%\Tracker\env.bat" || exit /b 1
 call "%~dp0find-remote.bat" || exit /b 1
-start "" pythonw "%TRACKER_HOME%\TrackerGui\main.py" --dir "%~dp0." --remote "%REMOTE_HOME%\Client\track_client.py" %*
+start "" pythonw "%TRACKER_HOME%\TrackerGui\main.py" --dir "%~dp0." --cli "%REMOTE_HOME%\Client\track_client.py" %*

@@ -1,8 +1,18 @@
 # trackerapitron2000
 
-The tracker ([trackertron2000](https://github.com/Lariag/trackertron2000)) over HTTPS: a server that runs the
-tracker CLI for several projects, and a client that takes the CLI's command line and has the server run it. An
-agent or the tracker GUI switches to it by using another launcher; nothing else changes.
+An add-on for [trackertron2000](https://github.com/Lariag/trackertron2000): its tracker over HTTPS. A server runs
+the tracker CLI for several projects, and a client takes the CLI's command line and has the server run it. An agent
+or the tracker GUI switches to it by using another launcher; nothing else changes.
+
+It is useless on its own: it adds nothing to the tracker but a way to reach it. It is an external layer, and
+trackertron2000 knows nothing about it. It wraps the tracker's CLI as it is, and relies on a few generic things the
+tracker offers to anyone:
+
+- every write names its user (`--user`), which the server reads to authenticate the request;
+- options are taken by their full name only, so the server reads a command line as the CLI does;
+- the GUI's `--cli PATH` runs another CLI in place of `track.py`, with the same arguments and output: here, the client.
+
+Install trackertron2000 first; the server runs its own clone of it, at the same version as the projects' trackers.
 
 - **Server** (`Server/TrackerApi`, .NET 10): `POST /track` runs one tracker command on a project and returns
   `{exit_code, stdout, stderr}`; `POST /download` returns the project's database; `POST /export` the CLI's
